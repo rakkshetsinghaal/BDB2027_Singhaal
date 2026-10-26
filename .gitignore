@@ -1,4 +1,23 @@
-Raw_Data/
-.Rhistory
-.RData
-.Rproj.user/
+# Ignore everything by default
+*
+
+# ...but still look inside folders
+!*/
+
+# Code
+!*.R
+!*.r
+!*.Rmd
+!*.qmd
+!*.py
+!*.ipynb
+!*.sql
+
+# Bash / job scripts
+!*.sh
+!*.bash
+!*.slurm
+!*.sbatch
+
+# Keep this file
+!.gitignore
