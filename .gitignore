@@ -19,5 +19,14 @@
 !*.slurm
 !*.sbatch
 
+# Folders tracked in full
+!Output/**
+!Document/**
+
 # Keep this file
 !.gitignore
+
+# R session files, even inside tracked folders
+.Rhistory
+.RData
+.Rproj.user/
