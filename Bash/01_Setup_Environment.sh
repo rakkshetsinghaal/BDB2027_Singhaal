@@ -4,12 +4,15 @@
 #           packages  login node (needs internet): renv + CRAN binaries, cmdstanr, libtorch, CmdStan source download
 #           cmdstan   CPU-heavy (~20 min on 2 cores): builds the downloaded CmdStan
 #           check     either node: smoke tests (arrow round-trip, brms/cmdstanr tiny fit, torch tensor), renv snapshot
+#           torch-container  login node (needs internet, ~15 min): Ubuntu 24.04 R 4.5.1 container (SingularityCE) with torch, data.table and
+#                     arrow for the RL ghost (Code/08), because libtorch needs glibc >= 2.29 and Quest (RHEL 8) has 2.28
 # Where:  Quest. On the laptop, run the same R steps in an R session from the project root (no module lines)
 # Resources: run directly on the machine in use (no Slurm; each mode < 1 h); cmdstan mode uses 2 cores, < 6 GB
 # R reads the project .Rprofile at startup, which activates renv and sets the binary CRAN repo.
 # Run:    bash Bash/01_Setup_Environment.sh packages
 #         bash Bash/01_Setup_Environment.sh cmdstan
 #         bash Bash/01_Setup_Environment.sh check
+#         bash Bash/01_Setup_Environment.sh torch-container
 set -eo pipefail                                     # no -u: /etc/profile and module scripts read unset variables
 MODE="${1:-packages}"
 
@@ -88,5 +91,28 @@ cat(if (ok) "torch ok\n" else "torch NOT usable on this machine (needs glibc >= 
 renv::snapshot(prompt = FALSE)
 EOF
 ;;
-*) echo "unknown mode: $MODE (use packages, cmdstan or check)"; exit 1 ;;
+torch-container)
+# The container keeps its own package library (Ubuntu builds); the project's renv (RHEL builds) is skipped with --no-init-file
+SIF="$HOME/containers/r-torch_4.5.1.sif"
+TORCH_LIB="$HOME/R/torch-container/4.5"
+# Quest's apptainer/1.1.9 module cannot start containers (setuid starter without the setuid bit, no squashfuse); SingularityCE can
+module load singularityce/4.3.1-gcc-8.5.0
+export SINGULARITY_CACHEDIR="/scratch/$USER/singularity_cache"   # image layers are large: keep them out of home
+mkdir -p "$SINGULARITY_CACHEDIR" "$(dirname "$SIF")" "$TORCH_LIB"
+[ -f "$SIF" ] || singularity pull "$SIF" docker://rocker/r-ver:4.5.1
+singularity exec --env R_LIBS_USER="$TORCH_LIB" "$SIF" Rscript --no-init-file - <<'EOF'
+options(repos = c(CRAN = "https://packagemanager.posit.co/cran/__linux__/noble/latest"))   # Ubuntu 24.04 binaries
+lib <- Sys.getenv("R_LIBS_USER")
+need <- setdiff(c("torch", "data.table", "arrow"), rownames(installed.packages(lib.loc = lib)))
+if (length(need)) install.packages(need, lib = lib)
+if (!torch::torch_is_installed()) torch::install_torch()
+EOF
+# libtorch only loads in a new R session after install_torch(), so the smoke test runs in a second one
+singularity exec --env R_LIBS_USER="$TORCH_LIB" "$SIF" Rscript --no-init-file - <<'EOF'
+torch::torch_set_num_threads(2)
+stopifnot(all(dim(torch::torch_randn(2, 2)) == c(2, 2)))
+cat("torch ok in container: torch", as.character(packageVersion("torch")), "| R", R.version.string, "\n")
+EOF
+;;
+*) echo "unknown mode: $MODE (use packages, cmdstan, check or torch-container)"; exit 1 ;;
 esac
