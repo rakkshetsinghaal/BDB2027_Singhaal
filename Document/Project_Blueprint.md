@@ -7,10 +7,10 @@ Ceiling, Mind & Development: forecasting how NFL rookies grow beyond their Combi
 | Item | Detail |
 |---|---|
 | Owner | Rakkshet Singhaal (Northwestern University, Kellogg) · Open Track · solo entrant |
-| Version | 1.1 · October 26, 2026 (1.1: folders and file names updated to the project layout in Section 7.1; status tracker updated) |
+| Version | 1.1 · October 26, 2026 (1.1: folders and file names updated to the project layout in Section 7.1; local-first compute rule, Slurm only for jobs over 4 h (Section 8.1); status tracker updated) |
 | Competition deadline | January 6, 2027, 11:59 PM UTC (internal submit target: January 4, 2027) |
 | Language and tools | R (data.table, arrow, brms, torch, targets, ggplot2), Kaggle R notebook |
-| Compute | Laptop for development · Northwestern Quest HPC for heavy jobs · Kaggle for the public notebook |
+| Compute | **Local first** (laptop or an interactive Quest session) for everything that finishes in under 4 hours · Slurm on Quest only for rare jobs that would take more than 4 hours locally (Section 8.1) · Kaggle for the public notebook |
 | Status | Plan approved; pilot analyses done; build started October 26, 2026 (see Section 10.2) |
 | Project folder | `/projects/p32731/BDB2027_Singhaal` on Quest · GitHub `rakkshetsinghaal/BDB2027_Singhaal` · conventions in `CLAUDE.md` |
 
@@ -528,8 +528,8 @@ BDB2027_Singhaal/                      /projects/p32731/BDB2027_Singhaal · GitH
 ├── Raw_Data/  (git-ignored)
 │   ├── NFL_Data/                      the 9 competition CSVs, never modified
 │   └── External_Data/                 external downloads exactly as downloaded, dated, never modified
-├── Clean_Data/ (git-ignored)          everything that has passed through code: Parquet feature store, crosswalk, targets store
-├── Output/ (tracked)                  Models/ Figures/ Boot/ Predictions/ — results only, no competition rows
+├── Clean_Data/ (git-ignored)          everything that has passed through code: Parquet feature store, crosswalk, full model fits, targets store
+├── Output/ (tracked)                  Models/ Figures/ Boot/ SBC/ Predictions/ — results only, no competition rows
 ├── Log/ (git-ignored)                 Slurm and pipeline logs
 └── Document/ (tracked)                this blueprint, the competition guidelines, figures
 ```
@@ -545,17 +545,17 @@ BDB2027_Singhaal/                      /projects/p32731/BDB2027_Singhaal · GitH
 | Code/00_Validate_Core.R | Reproduce the Section 4 reference values | Raw_Data/NFL_Data → console | ~1 min · start of every session |
 | Code/01_Ingest_Data.R | Read the 9 CSVs, checks, save Parquet | Raw_Data/NFL_Data → Clean_Data | 1 min · laptop |
 | Code/02_Combine_Features.R | Aliases, smoothing, signed accel, capacity envelope, explosiveness, technique gap | combine_tracking → Clean_Data/combine_capacity | 1 min · laptop |
-| Code/03_Game_Kinematics.R | Per player-play burst, top speed, peak2 | game_tracking_\* → Clean_Data/game_kinematics | 1 min per season · laptop or Quest array (3 tasks) |
+| Code/03_Game_Kinematics.R | Per player-play burst, top speed, peak2 | game_tracking_\* → Clean_Data/game_kinematics | 1 min per season · local |
 | Code/04_Context_Tables.R | Join context, season type, outcomes, motor residuals, own penalties; expected-burst context model | player_play + 03 → Clean_Data/plays | 1 min |
 | Code/05_External_Data.R | nflverse, CFBD, EDP pulls; ID crosswalk | internet → Raw_Data/External_Data (untouched); crosswalk → Clean_Data | Login node; cached |
 | Code/06_Player_Tables.R | Week / season / half aggregates, EB rates, reliability | plays → Clean_Data/player_\* | 1 min |
 | Code/07_Ghost_Environment.R | Course extraction per drill; deterministic baseline; agility residual | combine_tracking → Clean_Data/courses | Minutes |
-| Code/08_Ghost_RL.R | PPO training per drill × seed; evaluation; sensitivities | courses → Output/Models (policy), Clean_Data/ghost_time | ~6 min per task · Quest array or gengpu |
-| Code/09_Development_Models.R | Split-half tests, brms growth model, role model, LOCO, SBC, bootstrap blocks | player tables + capacity → full fits in Clean_Data/Models (brms objects embed their data); parameter summaries and posterior draws in Output/Models; Output/Boot | Hours total · Quest normal partition, array |
+| Code/08_Ghost_RL.R | PPO training per drill × seed; evaluation; sensitivities | courses → Output/Models (policy), Clean_Data/ghost_time | ~6 min per drill × seed (~2 h for all 18, less in parallel) · local |
+| Code/09_Development_Models.R | Split-half tests, bootstraps, brms growth model, role model, LOCO, SBC | player tables + capacity → full fits in Clean_Data/Models (brms objects embed their data); parameter summaries and posterior draws in Output/Models; Output/Boot; Output/SBC | Main fits minutes–1 h each · local. SBC (> 4 h) · Slurm array (`Bash/04_SBC_Array.sh`) |
 | Code/10_Mind_Layer.R | Motor, discipline, resilience, college proxies, reliability, H3 | plays + external → Clean_Data/mind | Minutes |
 | Code/11_TDI_History.R | Team Development Index | Raw_Data/External_Data history → Clean_Data/tdi | Minutes |
-| Code/12_Training_Twin.R | Monte Carlo program simulation, player cards data | ghost + models → Clean_Data/twin | ~500 tasks · Quest array |
-| Code/13_Validation_2026.R | Frozen predictions; weekly scoring | Output/Predictions + nflverse 2026 → report | Weekly · login node |
+| Code/12_Training_Twin.R | Monte Carlo program simulation, player cards data | ghost + models → Clean_Data/twin | ~500 player × program cells, minutes · local |
+| Code/13_Validation_2026.R | Frozen predictions; weekly scoring | Output/Predictions + nflverse 2026 → report | Weekly, minutes · local |
 | Code/14_Figures.qmd | ggplot2, gganimate, tables | all outputs → Output/Figures | Minutes |
 | Code/15_Kaggle_Notebook.qmd | Public reduced-scale notebook (Section 8.6) | all stages → Kaggle | &lt; 3 h on Kaggle CPU |
 
@@ -567,7 +567,7 @@ Stage scripts define their functions at the top and put their run code under `if
 
 ### 7.3 Pipeline orchestration
 
-The `targets` package records the dependency graph and re-runs only what changed. On Quest, `crew.cluster` submits each pipeline step as a Slurm job, so independent steps run in parallel. The full `_targets.R` is in Appendix E.
+The `targets` package records the dependency graph and re-runs only what changed. It runs **locally**, with `crew` local workers so independent steps run in parallel on local cores. The rare Slurm jobs (over 4 hours locally, Section 8.1) are separate `Bash/` scripts outside `targets`; they write their results to `Clean_Data/` or `Output/`, and the pipeline reads those files as inputs. The full `_targets.R` is in Appendix E.
 
 ### 7.4 Validated core functions
 
@@ -837,13 +837,24 @@ min_time_profile <- function(course, S0, A0, Dmax, Lmax) {
 
 ## 8. Compute plan: laptop, Northwestern Quest, Kaggle
 
-### 8.1 Who does what
+### 8.1 Who does what: local first, Slurm only for long jobs
+
+> **The rule**
+>
+> Run everything **locally** unless it would take **more than 4 hours** (or days) to finish locally. Only then submit it to Slurm on Quest. Slurm is the rare exception, not the default.
+>
+> 1. Before a long run, time a small slice (e.g., 1 of 100 SBC panels, 1 drill × seed) and scale up to estimate the full local wall time.
+> 2. Under 4 hours: run it locally. Using several local cores is fine and encouraged (`crew` local workers in `targets`, `parallel::mclapply`, `torch_set_num_threads`).
+> 3. Over 4 hours: write a Slurm script in `Bash/`, and put the local estimate and why Slurm is needed in its header.
+> 4. Slurm jobs read from and write to the same folders as local runs (`Clean_Data/`, `Output/`), so their results join the pipeline as ordinary files.
 
 | Machine | Role |
 |---|---|
-| Laptop (R 4.5) | Development, small runs, figures. The full core pipeline (Section 7.4) runs in about 15 seconds |
-| Northwestern Quest (HPC) | Heavy, parallel work: RL training per drill and seed, Bayesian model variants, 10,000-replicate bootstraps, simulation-based calibration, training-twin Monte Carlo |
+| Local: laptop (R 4.5) or an interactive Quest session (R 4.5.1) | Default for all work: development, every pipeline stage, main models, RL ghost training, bootstraps, training twin, figures, weekly 2026 scoring. The full core pipeline (Section 7.4) runs in about 15 seconds |
+| Slurm on Quest (batch jobs) | Rare: only jobs estimated at more than 4 hours locally. Expected: simulation-based calibration (~100+ refits of the hierarchical model), and a large robustness sweep of Bayesian model variants if it exceeds 4 hours |
 | Kaggle (R notebook) | The public, reproducible notebook attached to the submission (reduced-scale run) |
+
+*Quest login nodes are shared by all users and meant for light work. For local runs longer than a few minutes or using many cores on Quest, use the laptop or a Quest Analytics Node session (Section 8.2), not the login node.*
 
 ### 8.2 Quest setup (one time)
 
@@ -858,82 +869,85 @@ min_time_profile <- function(course, S0, A0, Dmax, Lmax) {
 
 | Partition | Time limit | Use for |
 |---|---|---|
-| short | ≤ 4 hours | Almost everything: arrays of bootstraps, SBC, kinematics, twin simulations (most nodes, fastest start) |
-| normal | 4–48 hours | Long Bayesian fits |
+| short | ≤ 4 hours | Array tasks of a job that is long in total (e.g., SBC blocks): each task is short, the whole job is not |
+| normal | 4–48 hours | A single long Bayesian fit or sweep, if one is ever needed |
 | long | 2–7 days | Not expected to be needed |
-| gengpu | per job request | Optional RL training on A100 GPUs (`--gres=gpu:a100:1`) |
+| gengpu | per job request | Only if RL training would exceed 4 hours locally (`--gres=gpu:a100:1`) |
 | genhimem | ≤ 48 hours | Not needed (data fit in 16 GB) |
 
 A partition must always be named explicitly in the job script.
 
 ### 8.4 How the work is divided
 
-| Stage | Split by | Tasks | Partition |
+| Stage | Local estimate | Where | How it is split |
 |---|---|---|---|
-| Ingest CSV → Parquet | file | 9 | short |
-| Game kinematics / combine features | season / drill | 3 / ~60 | short |
-| Context models | position group | 5 | short |
-| RL ghost + deterministic baseline | drill × seed | 6 × 3 | short (CPU) or gengpu |
-| Bayesian development models (variants) | model variant × group | ~20 (4 chains each) | normal |
-| Bootstrap / permutation (10,000 replicates) | block of 100 | 100 | short |
-| Simulation-based calibration + power | block of synthetic panels | 50–100 | short |
-| Training twin Monte Carlo | player × program | ~500 | short |
-| Live 2026 refresh | week | 1 per week | login node + short |
+| Ingest, combine features, game kinematics, context tables, player tables (01–06) | Minutes | Local | `targets` local workers (one per season file) |
+| RL ghost + deterministic baseline (07–08) | ~6 min per drill × seed; 18 runs ≈ 2 h sequential, less in parallel | Local | Local cores (2 threads per run) |
+| Main Bayesian development and role models (09) | Minutes to ~1 h per fit | Local | 4 chains on 4 local cores |
+| Bootstrap / permutation (10,000 replicates) | Seconds to minutes (rank correlations on N ≤ 400) | Local | Inside `partial_cor_test()` |
+| Robustness variants of the Bayesian models (09) | ~20 fits; time one, then decide | Local if the sweep is < 4 h, else Slurm | Variant × group |
+| Simulation-based calibration + power (09) | ~100+ refits of the hierarchical model: likely > 4 h | **Slurm** (`Bash/04_SBC_Array.sh`) | Array of synthetic-panel blocks, `short` partition |
+| Training twin Monte Carlo (12) | ~500 player × program cells, each 1,000 fast ghost runs: minutes | Local | Local cores |
+| Live 2026 refresh (13) | Minutes per week | Local | — |
 
-Expected payoff: roughly 10–20 hours of sequential computing finishes in about an hour of wall-clock time, which leaves room for the robustness checks judges reward.
+Expected result: almost all work runs locally; Slurm is used for SBC and only for anything else whose timed estimate exceeds 4 hours.
 
 ### 8.5 Job templates
 
-Bash scripts are numbered in the order they are run or submitted, independently of `Code/` (Section 7.1). Planned sequence (final numbers follow the actual order once written): `01_Setup_Environment.sh` (Appendix E), `02_Validate_Core.sh`, `03_Run_Pipeline.sh` (runs `targets::tar_make()` with crew.cluster workers), `04_Bootstrap_Array.sh` (below), then the SBC, training-twin and weekly 2026 jobs.
+Bash scripts are numbered in the order they are run or submitted, independently of `Code/` (Section 7.1). Planned sequence (final numbers follow the actual order once written): `01_Setup_Environment.sh` (Appendix E), `02_Validate_Core.sh` (local), `03_Run_Pipeline.sh` (local: runs `targets::tar_make()` on local workers), `04_SBC_Array.sh` (below; the one planned Slurm job). Any further Slurm script is added only after a timed estimate shows the job exceeds 4 hours locally (Section 8.1).
 
-**Bash/04_Bootstrap_Array.sh**
+Bootstraps and permutations are **not** a Slurm job: 10,000 replicates of a rank correlation take seconds, so they run locally inside `partial_cor_test(B = 10000, P = 10000)` in `Code/09_Development_Models.R`.
+
+**Bash/04_SBC_Array.sh**
 
 ```bash
 #!/bin/bash
-# 04_Bootstrap_Array.sh — run one stage as many small parallel tasks on Quest (example: 10,000 bootstrap replicates = 100 tasks x 100)
-# Runs:   Code/09_Development_Models.R in bootstrap mode, one block per array task
-# Submit: sbatch Bash/04_Bootstrap_Array.sh (from the project root)
+# 04_SBC_Array.sh — simulation-based calibration of the H1 growth model (Section 6.7g) as a Slurm array on Quest
+# Why Slurm: ~100 synthetic panels x one hierarchical refit each; timed locally at > 4 h in total (record the estimate here)
+# Runs:   Code/09_Development_Models.R in sbc mode, 5 panels per array task
+# Submit: sbatch Bash/04_SBC_Array.sh (from the project root) · monitor: squeue -u $USER
 #SBATCH --account=p32731               # Quest allocation id
-#SBATCH --partition=short              # short <= 4 h | normal 4-48 h | long 2-7 days | gengpu (A100) | genhimem
+#SBATCH --partition=short              # each task < 4 h; the job as a whole is what is long
 #SBATCH --time=02:00:00
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=4
+#SBATCH --cpus-per-task=4              # 4 chains in parallel
 #SBATCH --mem=16G
-#SBATCH --array=1-100                  # one task per block; Slurm sets SLURM_ARRAY_TASK_ID = 1..100
-#SBATCH --job-name=bdb_boot
+#SBATCH --array=1-20                   # 20 tasks x 5 panels = 100 synthetic panels
+#SBATCH --job-name=bdb_sbc
 #SBATCH --output=Log/%x_%A_%a.out
-# GPU variant (RL ghost training): --partition=gengpu --gres=gpu:a100:1 --time=01:00:00
 
 module purge
 module load R/4.5.1
 cd /projects/p32731/BDB2027_Singhaal   # project root (data folders chmod 700)
-Rscript Code/09_Development_Models.R bootstrap "${SLURM_ARRAY_TASK_ID}"
-# monitor: squeue -u $USER      combine: Rscript Code/09_Development_Models.R combine
+Rscript Code/09_Development_Models.R sbc "${SLURM_ARRAY_TASK_ID}"
 ```
 
-**Code/09_Development_Models.R (bootstrap mode)**
+**Code/09_Development_Models.R (sbc mode)**
 
 ```r
-# Bootstrap mode of 09_Development_Models.R — one Slurm array task = one block of 100 bootstrap replicates of a pre-registered test
-# Run: Rscript Code/09_Development_Models.R bootstrap <task>   (submitted by Bash/04_Bootstrap_Array.sh)
+# SBC mode of 09_Development_Models.R — one Slurm array task = 5 synthetic panels refitted with the H1 growth model
+# Run: Rscript Code/09_Development_Models.R sbc <task>   (submitted by Bash/04_SBC_Array.sh)
 args <- commandArgs(trailingOnly = TRUE); task <- as.integer(args[2]); set.seed(2027 + task)
-suppressPackageStartupMessages({ library(data.table); library(arrow) })
-source("Code/Helpers/01_Core_Functions.R")
-G <- as.data.table(read_parquet("Clean_Data/growth_panel.parquet"))[grp == "DL"]
-d <- na.omit(G[, .(cap_z, growth, y1A_z, logpick)]); R <- lapply(d, rank)
-Z <- cbind(1, R$y1A_z, R$logpick); q <- qr(Z); rx <- qr.resid(q, R$cap_z); ry <- qr.resid(q, R$growth)
-boot <- replicate(100, { i <- sample.int(length(rx), replace = TRUE); cor(rx[i], ry[i]) })
-dir.create("Output/Boot", showWarnings = FALSE, recursive = TRUE)
-saveRDS(boot, sprintf("Output/Boot/block_%03d.rds", task))
-# combine mode:  b <- unlist(lapply(list.files("Output/Boot", full.names = TRUE), readRDS)); quantile(b, c(.025, .975))
+suppressPackageStartupMessages({ library(data.table); library(arrow); library(brms) })
+panel <- as.data.table(read_parquet("Clean_Data/growth_panel.parquet"))
+fit_growth <- readRDS("Clean_Data/Models/fit_growth.rds")      # fitted locally first; refits reuse its compiled Stan model
+res <- rbindlist(lapply(1:5, function(k) {
+  sim <- simulate_panel(panel, beta_t_ceiling = 0.25)            # Appendix E: known true effect
+  fit <- update(fit_growth, newdata = sim, recompile = FALSE, chains = 4, cores = 4, refresh = 0)
+  ci <- fixef(fit)["t:ceiling_z", c("Q2.5", "Q97.5")]
+  data.table(task = task, panel = k, lo = ci[[1]], hi = ci[[2]])
+}))
+dir.create("Output/SBC", showWarnings = FALSE, recursive = TRUE)
+fwrite(res, sprintf("Output/SBC/block_%03d.csv", task))          # interval bounds only: no competition rows
+# afterwards, locally: coverage = mean(lo <= 0.25 & hi >= 0.25) (target ~0.95); power = mean(lo > 0)
 ```
 
 ### 8.6 Kaggle notebook plan
 
 - One public **R** notebook attached to the writeup, built from `Code/15_Kaggle_Notebook.qmd`. Attach the competition data; install missing packages at the top (internet on).
 - Reduced-scale settings: main model only, 1,000 bootstrap replicates, one RL seed per drill. Target runtime under 3 hours on CPU.
-- Heavy results from Quest (model variants, SBC, 10,000 replicates) are summarized in an appendix of the writeup and reproducible from the same `targets` code.
+- Heavy results (SBC from Quest; model variants and 10,000-replicate bootstraps run locally) are summarized in an appendix of the writeup and reproducible from the same `targets` code.
 - External data enters through a public Kaggle dataset of nflverse and CFBD extracts (external data only, with attribution). Trained RL weights may be published as a model artifact, since they contain no competition rows.
 
 ## 9. Writeup and visualization plan
@@ -975,7 +989,7 @@ saveRDS(boot, sprintf("Output/Boot/block_%03d.rds", task))
 | 3 | Nov 9 – Nov 15 | Growth panel + split-half H1 test; first brms model; SBC on Quest; **G1 decision (Nov 15)** |
 | 4 | Nov 16 – Nov 22 | RL ghost in torch for R (port from Appendix F), calibrated vs baseline; DL drill courses; **freeze models and 2026 predictions (Nov 22)** |
 | 5 | Nov 23 – Nov 29 | Mind layer final (motor, discipline, resilience); role model; TDI (11); college proxies |
-| 6 | Nov 30 – Dec 6 | **G2 decision (Dec 1)**; training twin with verified priors; player development cards; robustness variants on Quest |
+| 6 | Nov 30 – Dec 6 | **G2 decision (Dec 1)**; training twin with verified priors; player development cards; robustness variants (local; Slurm only if the timed sweep exceeds 4 h) |
 | 7 | Dec 7 – Dec 13 | Live 2026 scoring (weeks 1–14); figures v1; ghost animation |
 | 8 | Dec 14 – Dec 20 | **G3 (Dec 15)**; writeup draft v1 (≤ 2,000 words) |
 | 9 | Dec 21 – Dec 27 | Kaggle notebook end to end; peer read-through; update with weeks 15–16 |
@@ -983,16 +997,16 @@ saveRDS(boot, sprintf("Output/Boot/block_%03d.rds", task))
 
 ### 10.2 Status tracker (update at the end of every session and before every git push)
 
-**Last updated:** October 26, 2026 (week 1, day 1) · **Schedule:** on track · **Next milestone:** Quest + repository + renv (Nov 1, 6 days) · **Next gate:** G1 (Nov 15, 20 days) · **Days to submit target (Jan 4):** 70
+**Last updated:** October 26, 2026 (week 1, day 1) · **Schedule:** ahead (week 1 deliverables done on day 1) · **Next milestone:** Stages 01–06 in targets and External data + crosswalk (Nov 8, 13 days) · **Next gate:** G1 (Nov 15, 20 days) · **Days to submit target (Jan 4):** 70
 
 Status values: Not started · In progress · Done · Late (target date passed, not done) · Re-planned (new date agreed; the original stays in Notes). Target dates and gates change only by an explicit decision, recorded in Notes.
 
 | Milestone | Target | Status | Notes |
 |---|---|---|---|
 | Pilot analyses and reference values | Oct 23 | Done | Section 4; R core validated |
-| Folder layout + conventions | Oct 26 | Done | Oct 26: folders set (Code, Code/Helpers, Bash, Raw_Data/{NFL_Data, External_Data}, Clean_Data, Output, Log); `CLAUDE.md` rules; blueprint v1.1; `Output/` and `Document/` tracked in git |
-| Quest + repository + renv | Nov 1 | In progress | Oct 26: GitHub repo live; project on Quest at /projects/p32731/BDB2027_Singhaal; R/4.5.1 module available. Left: Bash/01_Setup_Environment.sh (renv, CmdStan, torch), chmod 700 on data folders |
-| Stages 01–06 in targets | Nov 8 | Not started |   |
+| Folder layout + conventions | Oct 26 | Done | Oct 26: folders set (Code, Code/Helpers, Bash, Raw_Data/{NFL_Data, External_Data}, Clean_Data, Output, Log); `CLAUDE.md` rules; blueprint v1.1; `Output/` and `Document/` tracked in git; local-first compute rule (Slurm only for jobs over 4 h locally) |
+| Quest + repository + renv | Nov 1 | Done | Oct 26: GitHub repo live; project on Quest; chmod 700 on Raw_Data, Clean_Data, Output; `.gitignore` now tracks CLAUDE.md, renv.lock, .Rprofile, _targets.yaml. Bash/01_Setup_Environment.sh validated (modes packages / cmdstan / check): renv.lock with 157 packages (R 4.5.1), CmdStan 2.40.0, brms smoke fit ok. Quest traps: Posit RHEL 8 binaries live under `__linux__/centos8`; fs and igraph built from source (cmake module); arrow pinned to 23.0.1.2 (26.0 has no RHEL 8 binary; matches the laptop); login nodes cap a user at 6 GB, so CmdStan builds with 2 cores. Deferred to figures (week 7): nflplotR (magick) and gganimate (sf), whose binaries need system libraries Quest lacks. **torch 0.17 installs but cannot load on Quest** (libtorch needs glibc 2.29; RHEL 8 has 2.28; torch 0.14.2 fails the same way): RL ghost (week 4) must train on the laptop, Kaggle or a container; decide before Nov 16. Runs are local on the login node (p32731 fair-share is used up by other array jobs) |
+| Stages 01–06 in targets | Nov 8 | In progress | Oct 26: `Code/00_Validate_Core.R` reproduces every 'validated in R' value in Section 4 (28 s); the script's extra line 'ceiling gap → growth' gives +0.35 vs its comment's +0.42 (not a Section 4 reference; check in week 3 with the growth panel). Stages 01–04 written and run standalone and in `_targets.R` (22 targets, 2.5 min from scratch; re-run all skipped): 01 passes 14 integrity checks; 03 confirms trap 13 in all seasons; 02 adds tau, Dmax (shuttle + 3-cone), Lmax (3-cone + hoop), tech_gap; deterministic ghost at median capacity 6.78 s (reference 6.84) with lever order Lmax > A0 > Dmax > S0 as in 4.2; 04 matches the penalty counts (86/639/95) and the 28,961 DL rush snaps; xgboost burst-over-expected vs cell baseline rank r 0.91–0.99. Appendix E templates validated: setup script, `_targets.R` (stages 01–04), 04 context model (fixed: model.matrix dropped NA rows). Left: 05 external pulls + crosswalk, 06 player tables |
 | External data + crosswalk | Nov 8 | Not started |   |
 | G1: H1 for DL | Nov 15 | Not started |   |
 | RL ghost calibrated (R) | Nov 22 | Not started |   |
@@ -1014,7 +1028,7 @@ Status values: Not started · In progress · Done · Late (target date passed, n
 | Draft-capital or role confounding | High | Controls for pick, alignment and current role; within-player designs; LOCO validation |
 | Regression-to-the-mean artefacts | Medium | Split-half design; simulation-based calibration |
 | RL ghost miscalibrated | Medium | Acceptance test against the deterministic baseline; use the baseline for metrics if RL fails |
-| torch or brms install problems on Kaggle | Medium | Pre-test in week 4; fallback lme4/mgcv; train RL on Quest and load weights |
+| torch or brms install problems on Kaggle | Medium | Pre-test in week 4; fallback lme4/mgcv; train RL locally and load the saved weights on Kaggle |
 | Competition-data leak (rules) | Low | Private chmod 700 folders; data git-ignored; no competition rows in public datasets |
 | External data access (API limits, layout changes) | Medium | Cache with dates; CFBD Academic tier; check column names on each pull |
 | Writeup over 2,000 words or 9 figures | Medium | Word budget per section; cut to DL if needed |
@@ -1034,7 +1048,7 @@ Status values: Not started · In progress · Done · Late (target date passed, n
 | brms + cmdstanr (+ CmdStan), posterior, bayesplot | Hierarchical Bayesian models | To install |
 | torch (+ libtorch) | RL ghost | To install |
 | nflreadr, nflplotR, cfbfastR, readxl | External data, logos | To install |
-| targets, tarchetypes, crew, crew.cluster, qs | Pipeline, Slurm | To install |
+| targets, tarchetypes, crew, qs | Pipeline on local workers | To install |
 | gganimate, renv, here, glue, fs | Animation, environment, paths | To install |
 
 R version: 4.5.0 (laptop). Python 3.12 with PyTorch 2.4 is available on the laptop for the reference RL implementation (Appendix F).
@@ -1140,7 +1154,7 @@ R version: 4.5.0 (laptop). Python 3.12 with PyTorch 2.4 is available on the lapt
 | PFR | Pro Football Reference, source of the snap counts and advanced stats that nflverse redistributes |
 | renv | R package that records exact package versions so the code runs the same everywhere |
 | Slurm | The job scheduler on Quest: you submit a script, it runs on a compute node when resources are free |
-| targets, crew.cluster | R packages that run the pipeline as a dependency graph and send steps to Slurm |
+| targets, crew | R packages that run the pipeline as a dependency graph, with independent steps in parallel on local cores |
 | TDI | Team Development Index (this project): how much more than expected a team's draftees grow |
 | UDFA | Undrafted free agent: a player who signed with a team without being drafted |
 
@@ -1155,7 +1169,7 @@ R version: 4.5.0 (laptop). Python 3.12 with PyTorch 2.4 is available on the lapt
 
 ## Appendix E. Templates for later stages
 
-These templates encode the design but have **not** been run yet, because their packages are installed in week 1. Validate each one in the week it is first used and replace this note with 'validated' in the status tracker. Function arguments of `crew.cluster`, `cfbfastR` and `pfr_advstats` columns can change between versions; check the help pages of the installed versions.
+These templates encode the design but have **not** been run yet, because their packages are installed in week 1. Validate each one in the week it is first used and replace this note with 'validated' in the status tracker. Function arguments of `crew`, `cfbfastR` and `pfr_advstats` columns can change between versions; check the help pages of the installed versions.
 
 **Bash/01_Setup_Environment.sh**
 
@@ -1168,7 +1182,7 @@ These templates encode the design but have **not** been run yet, because their p
 module purge
 module load R/4.5.1
 cd /projects/p32731/BDB2027_Singhaal
-mkdir -p Clean_Data Output/Figures Output/Models Output/Boot Output/Predictions Log
+mkdir -p Clean_Data/Models Output/Figures Output/Models Output/Boot Output/SBC Output/Predictions Log
 chmod 700 Raw_Data Clean_Data Output   # competition data: readable only by the owner (Section 5.7)
 
 Rscript - <<'EOF'
@@ -1177,7 +1191,7 @@ if (file.exists("renv.lock")) renv::restore() else renv::init(bare = TRUE)
 
 pkgs <- c("data.table", "arrow", "duckdb", "readxl", "dplyr", "tidyr", "stringr", "ggplot2", "patchwork", "gganimate",
           "nflreadr", "nflplotR", "cfbfastR", "lme4", "mgcv", "xgboost", "brms", "posterior", "bayesplot",
-          "targets", "tarchetypes", "crew", "crew.cluster", "torch", "qs", "here", "glue", "fs")
+          "targets", "tarchetypes", "crew", "torch", "qs", "here", "glue", "fs")
 install.packages(setdiff(pkgs, rownames(installed.packages())))
 install.packages("cmdstanr", repos = c("https://stan-dev.r-universe.dev", getOption("repos")))
 cmdstanr::install_cmdstan(cores = 4)        # compiles CmdStan once (~10 min); needed by brms backend = "cmdstanr"
@@ -1191,21 +1205,14 @@ EOF
 
 ```r
 # _targets.R — the whole pipeline as a dependency graph. Run: targets::tar_make(); inspect: targets::tar_visnetwork()
-# On Quest each target becomes a Slurm job through crew.cluster; on a laptop it runs on local workers.
+# Runs locally on crew local workers (laptop or an interactive Quest session). Jobs over 4 h locally are separate
+# Slurm scripts in Bash/ (Blueprint 8.1); their result files in Clean_Data/ or Output/ are read here as inputs.
 library(targets); library(tarchetypes)
 tar_source("Code/Helpers")             # validated functions (Blueprint 7.4), sourced in their numbered order
 tar_source(list.files("Code", pattern = "^(0[1-9]|1[0-3])_.*\\.R$", full.names = TRUE))   # stage functions: build_play_table(), extract_course(), ...
                                        # (stage run code sits under if (sys.nframe() == 0L), so sourcing does not run it)
 
-on_quest <- nzchar(Sys.getenv("SLURM_CLUSTER_NAME")) || file.exists("/projects")
-controller <- if (on_quest) {
-  crew.cluster::crew_controller_slurm(          # argument names: check ?crew_options_slurm for the installed version
-    name = "quest", workers = 40, seconds_idle = 300,
-    options_cluster = crew.cluster::crew_options_slurm(
-      script_lines = c("#SBATCH --account=p32731", "module load R/4.5.1"),
-      partition = "short", cpus_per_task = 4, memory_gigabytes_required = 16, time_minutes = 240,
-      log_output = "Log/crew_%A.log"))
-} else crew::crew_controller_local(workers = 4)
+controller <- crew::crew_controller_local(workers = 4)   # raise to the cores available on the machine in use
 
 tar_option_set(packages = c("data.table", "arrow"), format = "qs", controller = controller, seed = 2027)
 
@@ -1308,7 +1315,7 @@ fit_role <- brm(role_formula, data = role_panel, family = lognormal(),
                 prior = prior(normal(0, 0.5), class = "b"), chains = 4, cores = 4, seed = 2027, backend = "cmdstanr")
 hypothesis(fit_role, "motor_z > 0")
 
-# Simulation-based calibration (run as a Slurm array: each task simulates and refits a few synthetic panels)
+# Simulation-based calibration (> 4 h locally, so the one planned Slurm job: Bash/04_SBC_Array.sh, sbc mode in Section 8.5)
 simulate_panel <- function(panel, beta_t_ceiling = 0.25) {
   p <- copy(panel)
   u <- p[, .(u0 = rnorm(1, 0, 0.6), u1 = rnorm(1, 0, 0.3)), by = nfl_id]

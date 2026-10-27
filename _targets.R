@@ -1,0 +1,41 @@
+# _targets.R — the pipeline as a dependency graph (stages 01–04 so far; later stages join in their own weeks)
+# Inputs:  Raw_Data/NFL_Data/*.csv (tracked as files, so a changed CSV re-runs everything downstream of it)
+# Outputs: Clean_Data/*.parquet (feature store) and the targets store in Clean_Data/Targets_Store
+# Run:     targets::tar_make() from the project root (or Bash/03_Run_Pipeline.sh); graph: targets::tar_visnetwork()
+# Runs locally on crew local workers. Jobs over 4 h locally are separate Slurm scripts in Bash/ (Blueprint 8.1).
+library(targets)
+tar_source("Code/Helpers")             # validated functions (Blueprint 7.4) and I/O helpers, in their numbered order
+tar_source(list.files("Code", pattern = "^(0[1-9]|1[0-3])_.*\\.R$", full.names = TRUE))   # stage functions only:
+                                       # each stage's run code sits under if (sys.nframe() == 0L), so sourcing does not run it
+
+tar_option_set(packages = c("data.table", "arrow", "xgboost"), format = "qs", seed = 2027,
+               controller = crew::crew_controller_local(workers = 4))   # raise to the cores of the session in use
+
+COMP_FILES <- c("players.csv", "games.csv", "player_play.csv", "combine_results.csv",
+                "player_career_successes.csv", "combine_tracking.csv")
+
+list(
+  # ---- 01 Ingest ----
+  tar_target(comp_files, file.path(RAW_DIR, COMP_FILES), format = "file"),
+  tar_target(comp, ingest_competition(dirname(comp_files[1]))),
+  tar_target(players_master, build_players_master(comp)),
+  tar_target(players_master_file, write_clean(players_master, "players_master"), format = "file"),
+  tar_target(games_file, write_clean(comp$games, "games"), format = "file"),
+  tar_target(player_play_file, write_clean(comp$pplay, "player_play"), format = "file"),
+
+  # ---- 02 Combine features ----
+  tar_target(ct, prep_combine_tracking(comp$ctrack)),
+  tar_target(capacity, build_combine_capacity(ct, players_master)),
+  tar_target(capacity_file, write_clean(capacity, "combine_capacity"), format = "file"),
+  tar_target(ghost_baseline_check, ghost_check(capacity, ct)),            # 3-cone at median capacity: expect ~6.84 s
+
+  # ---- 03 Game kinematics (one branch per season file) ----
+  tar_target(season, SEASONS),
+  tar_target(track_file, file.path(RAW_DIR, sprintf("game_tracking_%d.csv", season)), pattern = map(season), format = "file"),
+  tar_target(kin, season_kinematics(season, dirname(track_file)), pattern = map(season, track_file)),
+  tar_target(kin_file, write_clean(kin, sprintf("game_kinematics_%d", season)), pattern = map(kin, season), format = "file"),
+
+  # ---- 04 Context tables ----
+  tar_target(plays, build_play_table(comp$pplay, data.table::as.data.table(kin), capacity)),
+  tar_target(plays_file, write_clean(plays, "plays"), format = "file")
+)

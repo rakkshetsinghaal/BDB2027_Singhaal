@@ -23,8 +23,26 @@
 !Output/**
 !Document/**
 
-# Keep this file
+# Project rules and the R environment (renv restores packages from the lock file)
 !.gitignore
+!CLAUDE.md
+!renv.lock
+!.Rprofile
+!renv/settings.json
+!_targets.yaml
+
+# renv's package library and caches hold package .R files: never track them
+renv/library/
+renv/local/
+renv/cellar/
+renv/staging/
+renv/sandbox/
+renv/python/
+
+# Data and logs are never committed, even if a code file lands there
+Raw_Data/
+Clean_Data/
+Log/
 
 # R session files, even inside tracked folders
 .Rhistory
