@@ -181,15 +181,18 @@ build_growth_panel <- function(half, cap, pm, min_snaps = 20L) {
   merge(p[, .(nfl_id, grp, season, yr, t, burst_z, burst_se)], pz[, .(nfl_id, ceiling_z, motor_z, logpick_z)], by = "nfl_id")
 }
 
-# Returns the brms growth fit: Appendix E formula and priors (without tdi_z until stage 11), Preregistration section 8 settings
+# Returns the brms growth fit: Appendix E formula (without tdi_z until stage 11) and priors, Preregistration section 8 settings.
+# Deviation (Oct 27, Preregistration section 9): with only 5 position groups the student_t(3, 0, 0.5) prior let the group SDs
+# wander into a funnel (151 divergences, one chain stuck at sd_grp__t ~ 0.9); a half-normal(0, 0.25) prior on the group SDs
+# (groups unlikely to differ by more than ~0.5 SD of burst per season) and adapt_delta 0.99 give 0 divergences
 fit_growth_model <- function(panel, chains = 4L, cores = 4L) {
   suppressPackageStartupMessages(library(brms))
   form <- bf(burst_z | se(burst_se, sigma = TRUE) ~ 1 + t * (ceiling_z + motor_z + logpick_z) +
                (1 + t | nfl_id) + (1 + t + t:ceiling_z | grp))
   pri <- c(prior(normal(0, 0.5), class = "b"), prior(student_t(3, 0, 0.5), class = "sd"),
-           prior(lkj(2), class = "cor"), prior(exponential(2), class = "sigma"))
+           prior(normal(0, 0.25), class = "sd", group = "grp"), prior(lkj(2), class = "cor"), prior(exponential(2), class = "sigma"))
   brm(form, data = panel, family = student(), prior = pri, chains = chains, cores = cores, iter = 3000, warmup = 1000,
-      seed = 2027, backend = "cmdstanr", control = list(adapt_delta = 0.95), refresh = 0)
+      seed = 2027, backend = "cmdstanr", control = list(adapt_delta = 0.99), refresh = 0)
 }
 
 # Returns population-level summaries (fixed effects, group SDs, correlations, sigma, nu) with R-hat and ESS, and the
@@ -265,7 +268,7 @@ if (sys.nframe() == 0L) {
     cat(sprintf("  P(t:ceiling_z > 0) = %.3f (not reportable until SBC coverage is 90-98%%, Preregistration section 5)\n",
                 mean(as_draws_df(fit)$`b_t:ceiling_z` > 0)))
     t_ref <- system.time(ci <- sbc_refit(fit, simulate_panel(panel), seed = 2028)$ci)[["elapsed"]]
-    cat(sprintf("  one SBC refit: %.1f min (interval %.2f to %.2f, true 0.25); 100 panels: %.1f h one at a time, %.1f h two at a time\n",
-                t_ref / 60, ci[["lo"]], ci[["hi"]], 100 * t_ref / 3600, 50 * t_ref / 3600))
+    cat(sprintf("  one SBC refit: %.1f min (interval %.2f to %.2f, true 0.25); 100 panels: %.1f h one at a time, %.1f h two at a time, %.1f h four at a time\n",
+                t_ref / 60, ci[["lo"]], ci[["hi"]], 100 * t_ref / 3600, 50 * t_ref / 3600, 25 * t_ref / 3600))
   }
 }

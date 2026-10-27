@@ -105,4 +105,4 @@ Any change after the `prereg-v1` commit is added here with its date, what change
 
 | Date | Change | Reason | Results seen before the change? |
 |---|---|---|---|
-| — | — | — | — |
+| Oct 27, 2026 | Hierarchical growth model (secondary H1, Section 5): prior on the position-group SDs changed from student_t(3, 0, 0.5) (the Appendix E prior for all SDs) to half-normal(0, 0.25); `adapt_delta` 0.95 → 0.99. Player-level SD priors and all other settings unchanged | The first fit was not usable: 151 divergent transitions (2%), max R-hat 1.025, min tail ESS 55, concentrated in one chain where the 5-group SD of the time slope wandered to ~0.9 (a funnel: with 5 groups the heavy-tailed prior barely constrains it). The new prior alone gave 1 divergence (R-hat 1.003); with adapt_delta 0.99, 0 divergences. Chosen on sampler diagnostics only | Yes: the P1 result (G1 not passed) and the unusable first fit's P(t × ceiling > 0) = 0.73 had been printed. The model result remains unreportable until SBC coverage is 90–98% |
