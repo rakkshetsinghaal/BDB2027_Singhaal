@@ -57,4 +57,4 @@ G[, c("cap_z", "y1A_z", "y1B_z", "y2_z") := lapply(.SD, zs), by = grp, .SDcols =
 G[, `:=`(gap = cap_z - y1A_z, growth = y2_z - y1B_z)]
 cat("6) DL ceiling -> Y2 burst growth | rookie burst (half A), pick (expect about +0.36, N about 31):",
     fmt_test(partial_cor_test(G[grp == "DL"], "cap_z", "growth", c("y1A_z", "logpick"))), "\n")
-cat("   DL ceiling gap -> growth | pick (expect about +0.42):", fmt_test(partial_cor_test(G[grp == "DL"], "gap", "growth", "logpick")), el(), "\n")
+cat("   DL ceiling gap -> growth | pick (expect about +0.35; the pilot's +0.42 is the Pearson version):", fmt_test(partial_cor_test(G[grp == "DL"], "gap", "growth", "logpick")), el(), "\n")

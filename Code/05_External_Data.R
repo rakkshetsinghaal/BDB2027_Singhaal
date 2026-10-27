@@ -170,8 +170,9 @@ if (sys.nframe() == 0L) {
   # hand-review decisions: one row per reviewed player, cfbd_id left empty when no candidate is the player
   dec_path <- file.path(CLEAN_DIR, "college_match_decisions.csv")
   if (file.exists(dec_path)) {
-    dec <- fread(dec_path, colClasses = c(nfl_id = "integer", cfbd_id = "character"))
+    dec <- fread(dec_path, colClasses = c(nfl_id = "integer", cfbd_id = "character"))[, cfbd_id := fcoalesce(cfbd_id, "")]
     x[dec[nzchar(cfbd_id)], on = "nfl_id", `:=`(cfbd_id = i.cfbd_id, cfbd_method = "hand_review")]
+    x[dec[!nzchar(cfbd_id)], on = "nfl_id", `:=`(cfbd_id = NA_character_, cfbd_method = "hand_rejected")]
     col$review <- col$review[!nfl_id %in% dec$nfl_id]
   }
   cat("05_External_Data checks:\n"); report_checks(check_external(raw, x, edp, pm), "05_External_Data")
@@ -179,7 +180,7 @@ if (sys.nframe() == 0L) {
   cat("  gsis_id by source:", tab(x$id_source), "· pfr_id:", sum(!is.na(x$pfr_id)), "of", nrow(x), "\n")
   cat("  cfbd_id by method:", tab(x$cfbd_method), "· pick matches whose names differ:", sum(x$name_differs), "\n")
   cat("  hand review:", uniqueN(col$review$nfl_id), "players with", nrow(col$review), "candidates;",
-      x[is.na(cfbd_id) & !nfl_id %in% col$review$nfl_id, .N], "players with no candidate\n")
+      x[is.na(cfbd_id) & is.na(cfbd_method), .N], "players with no candidate\n")
   write_clean(x[, .(nfl_id, gsis_id, pfr_id, cfbd_id, id_source, cfbd_method)], "id_crosswalk", stamp = stamp)
   write_clean(col$review, "college_match_review", stamp = stamp)
 }
