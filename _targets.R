@@ -1,5 +1,6 @@
-# _targets.R — the pipeline as a dependency graph (stages 01–04 so far; later stages join in their own weeks)
-# Inputs:  Raw_Data/NFL_Data/*.csv (tracked as files, so a changed CSV re-runs everything downstream of it)
+# _targets.R — the pipeline as a dependency graph (stages 01–07 so far; later stages join in their own weeks)
+# Inputs:  Raw_Data/NFL_Data/*.csv (tracked as files, so a changed CSV re-runs everything downstream of it); the newest
+#          dated external files from Code/05_External_Data.R, which runs on its own because it needs internet
 # Outputs: Clean_Data/*.parquet (feature store) and the targets store in Clean_Data/Targets_Store
 # Run:     targets::tar_make() from the project root (or Bash/03_Run_Pipeline.sh); graph: targets::tar_visnetwork()
 # Runs locally on crew local workers. Jobs over 4 h locally are separate Slurm scripts in Bash/ (Blueprint 8.1).
@@ -37,5 +38,22 @@ list(
 
   # ---- 04 Context tables ----
   tar_target(plays, build_play_table(comp$pplay, data.table::as.data.table(kin), capacity)),
-  tar_target(plays_file, write_clean(plays, "plays"), format = "file")
+  tar_target(plays_file, write_clean(plays, "plays"), format = "file"),
+
+  # ---- 05 External data (newest dated pulls; checked every run, so a new pull re-runs only what depends on it) ----
+  tar_target(xwalk_file, latest_path("id_crosswalk", CLEAN_DIR), format = "file", cue = tar_cue("always")),
+  tar_target(snap_counts_file, latest_path("snap_counts"), format = "file", cue = tar_cue("always")),
+  tar_target(pfr_def_file, latest_path("pfr_def_week"), format = "file", cue = tar_cue("always")),
+
+  # ---- 06 Player tables ----
+  tar_target(player_tables, build_player_tables(plays, read_parquet_dt(xwalk_file), read_parquet_dt(snap_counts_file),
+                                                read_parquet_dt(pfr_def_file))),
+  tar_target(player_tables_check, report_checks(check_player_tables(player_tables, plays), "06_Player_Tables")),
+  tar_target(player_tables_files, { player_tables_check; write_player_tables(player_tables) }, format = "file"),   # after the checks
+
+  # ---- 07 Ghost environment (3-cone and shuttle courses; DL drill courses in week 4) ----
+  tar_target(ghost_env, build_ghost_environment(ct, players_master, capacity)),
+  tar_target(ghost_env_check, report_checks(check_ghost_environment(ghost_env, capacity, ct), "07_Ghost_Environment")),
+  tar_target(ghost_env_files, { ghost_env_check
+    c(write_clean(ghost_env$courses, "courses"), write_clean(ghost_env$ghost, "ghost_baseline")) }, format = "file")
 )

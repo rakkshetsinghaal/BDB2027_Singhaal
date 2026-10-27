@@ -358,7 +358,9 @@ Intermediate results are saved as Parquet files (a fast columnar format) in `Cle
 | combine_capacity | player | S0, A0, tau, v40, drill_expl, Dmax, Lmax, tech_gap, ghost_time, ghost_gap | 02, 08 |
 | game_kinematics | player-play | smax, burst, peak2 (speed after the throw or handoff) | 03 |
 | plays | player-play | context (season type, alignment, pass/run, coverage), outcomes, motor residual, own penalties | 04 |
-| player_week / player_season / player_half | player × period | burst, top speed, motor, discipline, pressure rates (EB), snaps per game | 06 |
+| player_week / player_season / player_half / player_career | player × period | burst, top speed, motor, discipline, pressure rates (EB), snaps per game; season adds nflverse snap share and PFR pressures; half holds both splits (A/B games and early/late season) | 06 |
+| reliability | group × metric | split-half (A/B) reliability of burst, burst over expected, top speed, motor | 06 |
+| courses, ghost_baseline | drill waypoint / player × drill | median human course with touch flags; deterministic ghost time, ghost gap, +5% lever savings | 07 |
 | growth_panel | player × season transition | ceiling_z, expression halves A/B, growth, controls | 09 |
 | external_\* | varies | Raw pulls (snap_counts, pfr_def_week, schedules, injuries, contracts, draft_picks, cfbd_\*, edp) sit untouched in `Raw_Data/External_Data/`; the id_crosswalk and any matched or cleaned versions go to `Clean_Data/` | 05 |
 | tdi | team × position group | Team Development Index (raw and shrunk), n | 11 |
@@ -370,7 +372,7 @@ Allowed by the rules if publicly available and free or minimal cost. Everything 
 | Source | What we use it for | Access (R) | License / cost | Link to our players |
 |---|---|---|---|---|
 | nflverse players + weekly rosters | ID crosswalk | `nflreadr::load_players()`, `load_rosters_weekly()` | CC-BY 4.0, free | players.nfl_id matches 485/510; rosters gsis_it_id covers the rest |
-| nflverse snap counts (2012–2026) | Role outcomes; Team Development Index; live 2026 test | `load_snap_counts()` | CC-BY 4.0 | pfr_player_id via crosswalk |
+| nflverse snap counts (2013–2026) | Role outcomes; Team Development Index; live 2026 test | `load_snap_counts()` | CC-BY 4.0 | pfr_player_id via crosswalk |
 | PFR advanced defense (2018–2026) | Pressures, hurries, sacks (DL production; live 2026); DB targets allowed | `load_pfr_advstats(stat_type = "def")` | CC-BY 4.0 | pfr_id |
 | Play-by-play 2026 | Live season context, penalties with player IDs | `load_pbp(2026)` | CC-BY 4.0 | gsis_id |
 | Schedules | Head coaches (staff tenure), rest days, roof, surface, weather | `load_schedules()` | CC-BY 4.0 | game / team |
@@ -997,7 +999,7 @@ fwrite(res, sprintf("Output/SBC/block_%03d.csv", task))          # interval boun
 
 ### 10.2 Status tracker (update at the end of every session and before every git push)
 
-**Last updated:** October 26, 2026 (week 1, day 1) · **Schedule:** ahead (week 1 deliverables done on day 1) · **Next milestone:** Stages 01–06 in targets and External data + crosswalk (Nov 8, 13 days) · **Next gate:** G1 (Nov 15, 20 days) · **Days to submit target (Jan 4):** 70
+**Last updated:** October 27, 2026 (week 1, day 2) · **Schedule:** ahead by about a week (week 2 deliverables 05–07 done in week 1; only the CFBD hand review is left) · **Next milestone:** External data + crosswalk (Nov 8, 12 days: hand review of 6 college candidates) · **Next gate:** G1 (Nov 15, 19 days) · **Days to submit target (Jan 4):** 69
 
 Status values: Not started · In progress · Done · Late (target date passed, not done) · Re-planned (new date agreed; the original stays in Notes). Target dates and gates change only by an explicit decision, recorded in Notes.
 
@@ -1006,11 +1008,11 @@ Status values: Not started · In progress · Done · Late (target date passed, n
 | Pilot analyses and reference values | Oct 23 | Done | Section 4; R core validated |
 | Folder layout + conventions | Oct 26 | Done | Oct 26: folders set (Code, Code/Helpers, Bash, Raw_Data/{NFL_Data, External_Data}, Clean_Data, Output, Log); `CLAUDE.md` rules; blueprint v1.1; `Output/` and `Document/` tracked in git; local-first compute rule (Slurm only for jobs over 4 h locally) |
 | Quest + repository + renv | Nov 1 | Done | Oct 26: GitHub repo live; project on Quest; chmod 700 on Raw_Data, Clean_Data, Output; `.gitignore` now tracks CLAUDE.md, renv.lock, .Rprofile, _targets.yaml. Bash/01_Setup_Environment.sh validated (modes packages / cmdstan / check): renv.lock with 157 packages (R 4.5.1), CmdStan 2.40.0, brms smoke fit ok. Quest traps: Posit RHEL 8 binaries live under `__linux__/centos8`; fs and igraph built from source (cmake module); arrow pinned to 23.0.1.2 (26.0 has no RHEL 8 binary; matches the laptop); login nodes cap a user at 6 GB, so CmdStan builds with 2 cores. Deferred to figures (week 7): nflplotR (magick) and gganimate (sf), whose binaries need system libraries Quest lacks. **torch 0.17 installs but cannot load on Quest** (libtorch needs glibc 2.29; RHEL 8 has 2.28; torch 0.14.2 fails the same way): decided Oct 26: the RL ghost trains locally on the laptop in R torch (see RL ghost row). Runs are local on the login node (p32731 fair-share is used up by other array jobs) |
-| Stages 01–06 in targets | Nov 8 | In progress | Oct 26: `Code/00_Validate_Core.R` reproduces every 'validated in R' value in Section 4 (28 s); the script's extra line 'ceiling gap → growth' gives +0.35 vs its comment's +0.42 (not a Section 4 reference; check in week 3 with the growth panel). Stages 01–04 written and run standalone and in `_targets.R` (22 targets, 2.5 min from scratch; re-run all skipped): 01 passes 14 integrity checks; 03 confirms trap 13 in all seasons; 02 adds tau, Dmax (shuttle + 3-cone), Lmax (3-cone + hoop), tech_gap; deterministic ghost at median capacity 6.78 s (reference 6.84) with lever order Lmax > A0 > Dmax > S0 as in 4.2; 04 matches the penalty counts (86/639/95) and the 28,961 DL rush snaps; xgboost burst-over-expected vs cell baseline rank r 0.91–0.99. Appendix E templates validated: setup script, `_targets.R` (stages 01–04), 04 context model (fixed: model.matrix dropped NA rows). Left: 05 external pulls + crosswalk, 06 player tables |
-| External data + crosswalk | Nov 8 | Not started |   |
+| Stages 01–06 in targets | Nov 8 | Done | Oct 27: stages 05–07 written, run standalone and in `_targets.R` (01–07: 31 targets; a re-run skips everything except the dated external-file checks). 06 builds player_week / season / half / career + reliability from REG plays: motor split-half SB reproduces Section 4.1 exactly (DL .88, WR .82, DB .80, TE .84), DL burst SB 0.98 (pilot 0.97), DL burst_oe SB 0.89; nflverse snap counts join 713/715 player-seasons (rank r with competition snaps per game 0.88). 07 (pulled forward from week 2): median courses for 3-cone and shuttle from 199/203 and 212/223 attempts; extracted 3-cone course gives 6.72 s at median capacity vs 6.78 s on THREE_CONE_WP; per-player ghost gap vs tech_gap rank r 0.53. `00_Validate_Core.R` re-run after the helper change: all Section 4 values unchanged. Oct 26: `Code/00_Validate_Core.R` reproduces every 'validated in R' value in Section 4 (28 s); the script's extra line 'ceiling gap → growth' gives +0.35 vs its comment's +0.42 (not a Section 4 reference; check in week 3 with the growth panel). Stages 01–04 written and run standalone and in `_targets.R` (22 targets, 2.5 min from scratch; re-run all skipped): 01 passes 14 integrity checks; 03 confirms trap 13 in all seasons; 02 adds tau, Dmax (shuttle + 3-cone), Lmax (3-cone + hoop), tech_gap; deterministic ghost at median capacity 6.78 s (reference 6.84) with lever order Lmax > A0 > Dmax > S0 as in 4.2; 04 matches the penalty counts (86/639/95) and the 28,961 DL rush snaps; xgboost burst-over-expected vs cell baseline rank r 0.91–0.99. Appendix E templates validated: setup script, `_targets.R` (stages 01–04), 04 context model (fixed: model.matrix dropped NA rows). Left: 05 external pulls + crosswalk, 06 player tables |
+| External data + crosswalk | Nov 8 | In progress | Oct 27: `Code/05_External_Data.R` pulls 13 nflverse/CFBD sources + EDP (7.5 min, network-bound; 2.3 GB peak), all capped at 2025 for the embargo (Appendix E template corrected: it pulled 2026 snap counts, PFR, rosters and pbp; contracts dropped until after the freeze). The 2025 depth charts are daily snapshots running to Mar 14 2026 (offseason): read only dt ≤ Feb 8 2026. Snap counts exist from 2013, not 2012, so the 2012 draft class has no year-1 share for the TDI. Crosswalk: gsis_id 509/510 (485 players + 24 rosters), pfr_id 483/510 (all 27 missing are UDFAs), cfbd_id 492/510 (383 drafted by year + pick, 109 UDFAs by name + college/recruiting). Left: hand review of 6 near/transfer college candidates (`Clean_Data/college_match_review_2026-10-27.parquet` → decisions in `Clean_Data/college_match_decisions.csv`); 12 players (mostly UDFA OL without college stats) have no candidate |
 | Pre-registration committed | Nov 6 | Done | Oct 26: added milestone (agreed). `Document/Preregistration.md` v1 committed, tagged `prereg-v1` and pushed (the timestamp), before stage 09 runs the growth panel. Includes a 2026 data embargo until the Nov 22 freeze: stage 05 pulls stop at 2025 |
-| G1: H1 for DL | Nov 15 | Not started | Oct 26: pass rule changed by agreement. Original rule: 'r ≥ 0.25 with 95% interval above 0, or hierarchical posterior P(effect > 0) ≥ 0.95'. Simulation on the real N = 31 panel with simulated outcomes (Output/SBC/g1_criterion_sim.csv): the r ≥ 0.25 clause never binds at N = 31; the bootstrap rule has false positives 3.8% at a nominal 2.5% and less power; Holm one-sided permutation over raw + over-expected burst keeps false positives ≤ 4% with power ≈ 0.6 at true r ≈ 0.30 (between 0.41 and 0.60 depending on how closely the two metrics agree). A failed G1 is therefore weak evidence against H1 |
-| RL ghost calibrated (R) | Nov 22 | Not started | Oct 26: decided to train in R torch on the laptop (torch cannot load on Quest: glibc 2.28). Estimate: 18 runs (6 drills × 3 seeds) ≈ 2 h sequential at the Python reference speed (5.5 min per run on 2 cores), 30–45 min with 3–4 runs in parallel; R torch may be 2–3× slower (≈ 1–2 h in parallel), plus 2–4 touch-gate calibration rounds on the 3-cone course. First time one 3-cone × 1 seed run; if it is far over ~15 min, fall back to the Python reference (Appendix F) or Kaggle. Trained policy weights are exported as plain numeric matrices to Output/Models and committed; stages that use the ghost on Quest (07–08 evaluation, 12 training twin) run the small policy network as a base-R forward pass (matrix multiply + activation), so they need no torch |
+| G1: H1 for DL | Nov 15 | Not started | Oct 26: pass rule changed by agreement. Original rule: 'r ≥ 0.25 with 95% interval above 0, or hierarchical posterior P(effect > 0) ≥ 0.95'. Simulation on the real N = 31 panel with simulated outcomes (Output/SBC/g1_criterion_sim.csv): the r ≥ 0.25 clause never binds at N = 31; the bootstrap rule has false positives 3.8% at a nominal 2.5% and less power; Holm one-sided permutation over raw + over-expected burst keeps false positives ≤ 4% with power ≈ 0.6 at true r ≈ 0.30 (between 0.41 and 0.60 depending on how closely the two metrics agree). A failed G1 is therefore weak evidence against H1. Oct 27: the design simulation assumed SB 0.97 for both metrics; 06 measures DL burst_oe at 0.89 (raw 0.98), so the burst_oe arm has somewhat less power than simulated; the false-positive rate is unaffected (growth = re-measurement error only under the null). Rule unchanged |
+| RL ghost calibrated (R) | Nov 22 | Not started | Oct 26: decided to train in R torch on the laptop (torch cannot load on Quest: glibc 2.28). Estimate: 18 runs (6 drills × 3 seeds) ≈ 2 h sequential at the Python reference speed (5.5 min per run on 2 cores), 30–45 min with 3–4 runs in parallel; R torch may be 2–3× slower (≈ 1–2 h in parallel), plus 2–4 touch-gate calibration rounds on the 3-cone course. First time one 3-cone × 1 seed run; if it is far over ~15 min, fall back to the Python reference (Appendix F) or Kaggle. Trained policy weights are exported as plain numeric matrices to Output/Models and committed; stages that use the ghost on Quest (07–08 evaluation, 12 training twin) run the small policy network as a base-R forward pass (matrix multiply + activation), so they need no torch. Oct 27: the deterministic ghost on the extracted shuttle course is slower than the official time for 94% of players (median 4.79 vs 4.45 s; runners do stop at the touches, ~0.3 yd/s), so sprint-derived A0 and the 0.3 s Dmax understate stop-start ability over 4–7 yd legs. The shuttle is flagged `calibrated = FALSE` in ghost_baseline and is not used until this calibration resolves it (options: capacities measured in the agility drills themselves, or a short-leg acceleration term) |
 | Freeze 2026 predictions | Nov 22 | Not started | `Output/` is tracked (Oct 26), so the frozen file in `Output/Predictions/` is committed directly as the timestamp proof |
 | Mind layer + TDI | Nov 29 | Not started |   |
 | G2: H3 motor | Dec 1 | Not started |   |
@@ -1246,6 +1248,8 @@ list(
 ```r
 # 05_External_Data.R — public external data + ID crosswalk (run on a Quest login/analytics node; compute nodes may lack internet)
 # Outputs: raw pulls, untouched, in Raw_Data/External_Data/; the crosswalk (built by code) in Clean_Data/
+# 2026 embargo (Document/Preregistration.md): every pull stops at 2025 until the Nov 22 freeze; 2026 data (snap counts,
+# PFR, rosters, play-by-play) are pulled only by 13_Validation_2026.R. The implemented script is Code/05_External_Data.R.
 library(nflreadr); library(data.table); library(arrow)
 stamp <- format(Sys.Date())
 save_ext <- function(x, name) write_parquet(as.data.table(x), sprintf("Raw_Data/External_Data/%s_%s.parquet", name, stamp))   # as downloaded
@@ -1253,24 +1257,22 @@ save_clean <- function(x, name) write_parquet(as.data.table(x), sprintf("Clean_D
 
 # 1) ID crosswalk: competition nfl_id <-> gsis_id / pfr_id (players.nfl_id covers ~485/510; weekly rosters gsis_it_id the rest)
 players_raw <- load_players(); save_ext(players_raw, "nflverse_players")
-rosters <- rbindlist(lapply(2023:2026, function(y) as.data.table(load_rosters_weekly(y))), fill = TRUE)
+rosters <- rbindlist(lapply(2023:2025, function(y) as.data.table(load_rosters_weekly(y))), fill = TRUE)
 players <- as.data.table(players_raw)[, .(gsis_id, nfl_id = suppressWarnings(as.integer(nfl_id)), pfr_id, display_name, draft_year)]
 alt <- unique(rosters[!is.na(gsis_it_id), .(nfl_id = as.integer(gsis_it_id), gsis_id, pfr_id)])
 xwalk <- unique(rbind(players[!is.na(nfl_id), .(nfl_id, gsis_id, pfr_id)], alt), by = "nfl_id")
 save_clean(xwalk, "id_crosswalk")
 
 # 2) NFL outcomes and context (nflverse; CC-BY 4.0 — attribute "data via nflverse")
-save_ext(load_snap_counts(2012:2026), "snap_counts")                       # per game: offense_pct / defense_pct (PFR ids)
-save_ext(load_pfr_advstats(2018:2026, stat_type = "def", summary_level = "week"), "pfr_def_week")   # pressures, hurries, sacks
-save_ext(load_schedules(2012:2026), "schedules")                           # head coaches, rest, roof, surface, temp, wind
-save_ext(load_injuries(2023:2026), "injuries")
-save_ext(load_depth_charts(2023:2026), "depth_charts")
-save_ext(load_rosters_weekly(2023:2026), "rosters_weekly")
-save_ext(load_contracts(), "contracts")                                    # extensions / options (OverTheCap via nflverse)
+save_ext(load_snap_counts(2013:2025), "snap_counts")                       # per game: offense_pct / defense_pct (PFR ids; from 2013)
+save_ext(load_pfr_advstats(2018:2025, stat_type = "def", summary_level = "week"), "pfr_def_week")   # pressures, hurries, sacks
+save_ext(load_schedules(2012:2025), "schedules")                           # head coaches, rest, roof, surface, temp, wind
+save_ext(load_injuries(2023:2025), "injuries")
+save_ext(load_depth_charts(2023:2025), "depth_charts")   # 2025: daily snapshots to Mar 2026; read dt <= Feb 8 2026
+save_ext(load_rosters_weekly(2023:2025), "rosters_weekly")
 save_ext(load_draft_picks(2012:2025), "draft_picks")                       # history for the Team Development Index
 save_ext(load_participation(2023:2025), "participation")                   # pass rushers, coverage (FTN-sourced from 2023)
-save_ext(load_ftn_charting(2023:2026), "ftn_charting")                     # CC-BY-SA 4.0: derived FTN tables stay share-alike
-save_ext(load_pbp(2026), "pbp_2026")                                       # live season, updated nightly
+save_ext(load_ftn_charting(2023:2025), "ftn_charting")                     # CC-BY-SA 4.0: derived FTN tables stay share-alike
 
 # 3) Expected Draft Position snapshots (pre/post Combine), keyed by nfl_id — Grinding the Mocks (public file)
 edp_url <- "https://grindingthemocks.substack.com/api/v1/file/f462a372-f620-416d-ae4a-215cdab9a505.xlsx"
