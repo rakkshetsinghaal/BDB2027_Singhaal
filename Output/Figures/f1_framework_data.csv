@@ -1,0 +1,14 @@
+id,label
+d1,"COMBINE TRACKING | 10 Hz, 463k frames | 40-yd dash, agility, | position drills"
+d2,"NFL GAME TRACKING | 2023-25, 22.7M frames | + play context, | penalty descriptions"
+d3,"PUBLIC HISTORY | nflverse: 1,928 draftees | 2013-22; snap counts, | PFR pressures, CFBD"
+L1,1 · CEILING | engine S0 A0 Dmax Lmax | drill explosiveness | ghost + technique gap
+L2,"2 · MIND | motor (effort vs own | top speed, SB .80-.88) | discipline, resilience"
+L3,"3 · DEVELOPMENT | Team Development Index: | yr-1 to yr-3 growth vs | expectation, shrunk"
+t1,H1 growth toward ceiling | split-half + hierarchical | r +.36 / +.35 (two scales)
+t2,"H2 ceiling -> pressure | r +.25, p = .012 ✓ | mediation + LOCO"
+t3,"H3 motor -> role | P(>0) = .95, gate G2 ✓"
+t4,H5 TDI moderates growth | null at this N (reported)
+o1,"2026 FORECASTS | frozen Nov 9, scored live | (share rho = .63 pre-freeze)"
+o2,"DEVELOPMENT CARD | digital-twin training plan | per player, with intervals"
+o3,WEEKLY MONITORING | burst realization + motor | from league tracking

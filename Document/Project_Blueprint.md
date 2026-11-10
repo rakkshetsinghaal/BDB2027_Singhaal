@@ -10,7 +10,7 @@ Ceiling, Mind & Development: forecasting how NFL rookies grow beyond their Combi
 | Version | 1.1 · October 26, 2026 (1.1: folders and file names updated to the project layout in Section 7.1; local-first compute rule, Slurm only for jobs over 4 h (Section 8.1); status tracker updated) |
 | Competition deadline | January 6, 2027, 11:59 PM UTC (internal submit target: January 4, 2027) |
 | Language and tools | R (data.table, arrow, brms, torch, targets, ggplot2), Kaggle R notebook |
-| Compute | **Local first** (laptop or an interactive Quest session) for everything that finishes in under 4 hours · Slurm on Quest only for rare jobs that would take more than 4 hours locally (Section 8.1) · Kaggle for the public notebook |
+| Compute | **Local first** (laptop or an interactive Quest session) · Slurm on Quest for jobs over 4 hours locally or blocked by the login-node caps of 4 cores / 6 GB (Section 8.1) · Kaggle for the public notebook |
 | Status | Plan approved; pilot analyses done; build started October 26, 2026 (see Section 10.2) |
 | Project folder | `/projects/p32731/BDB2027_Singhaal` on Quest · GitHub `rakkshetsinghaal/BDB2027_Singhaal` · conventions in `CLAUDE.md` |
 
@@ -63,7 +63,7 @@ This blueprint is the **single source of truth** for the project. It is written 
 | 7 Code (R) | Repository layout, script-by-script specification, pipeline, validated core functions |
 | 8 Compute | Northwestern Quest setup, how jobs are split and run in parallel, the Kaggle notebook plan |
 | 9 Writeup | The 2,000-word story, figure plan and visual style |
-| 10 Timeline | Week-by-week plan to January 6, 2027, gates and status tracker |
+| 10 Timeline | Milestones and gates to January 6, 2027, and the status tracker |
 | 11 Risks | What could go wrong and the pre-agreed response |
 
 > **Plain-language rule used throughout**
@@ -207,7 +207,7 @@ Each hypothesis has one primary, pre-registered test. **Pre-registered** means t
 
 | Gate | Date | Pass condition | If it fails (scope adjustment within this plan) |
 |---|---|---|---|
-| G1 | Nov 15, 2026 | H1 for DL in the final pipeline (split-half test, Section 6.7a), run on raw burst and on burst over expected: one-sided permutation tests (10,000 shuffles) with Holm across the two; **passes if the smaller p ≤ 0.025**. r and its bootstrap interval are reported as estimates; the hierarchical posterior is secondary. Rule chosen by simulation (`Code/09_Development_Models.R design`; `Document/Preregistration.md`) | Headline shifts to H2 + H6 (ceiling → production, ghost-based training plans); H1 reported as exploratory |
+| G1 | Nov 15, 2026 | H1 for DL in the final pipeline (split-half test, Section 6.7a), run on raw burst and on burst over expected: one-sided permutation tests (10,000 shuffles); **passes if either p ≤ 0.05** (bar relaxed by the owner Nov 9, 2026, after results were seen — original pre-registered rule: Holm, smaller p ≤ 0.025, chosen by simulation; both verdicts are reported and the pass is labelled post-hoc, Preregistration section 9) | Headline shifts to H2 + H6 (ceiling → production, ghost-based training plans); H1 reported as exploratory |
 | Freeze | Nov 22, 2026 | Models and 2026 predictions frozen and committed with a timestamp | No scoring of 2026 until the freeze exists |
 | G2 | Dec 1, 2026 | H3: motor adds to role-growth prediction (posterior P ≥ 0.90) | Motor presented as a reliable monitoring metric, not a predictor |
 | G3 | Dec 15, 2026 | Live 2026 test run and reported, whatever the result | Report the result honestly; it is part of the story either way |
@@ -443,7 +443,7 @@ The **ghost** is a simulated runner with exactly the player's capacity (S0, A0, 
 >
 > Why both versions? The baseline is exact for a fixed path and gives the metrics. The RL ghost can choose its own path and handle drills with random cues, and as a trained network it powers the training simulator instantly.
 
-Courses to build: THREE_CONE_DRILL, SHORT_SHUTTLE, and DL drills RUN_THE_HOOP_DRILL, FOUR_BAG_AGILITY_DRILL, RUN_AND_CLUB_DRILL, PASS_RUSH_DRILL. Each course = waypoints from the median path of all attempts (standardized to a common start and orientation), touch gates and tolerances. Outputs per player and drill: ghost time, ghost gap, and lever sensitivities (time saved by +5% in each capacity).
+Courses built: THREE_CONE_DRILL (calibrated: the ghost bounds human times) and SHORT_SHUTTLE (extracted but flagged uncalibrated: sprint-derived A0 and Dmax understate stop-start ability over its 4–7 yd legs, so its ghost gap is not used). Each course = waypoints from the median path of all attempts (standardized to a common start and orientation), touch gates and tolerances. Outputs per player and drill: ghost time, ghost gap, and lever sensitivities (time saved by +5% in each capacity). **De-scoped Nov 9, 2026:** the four DL drill courses (hoop, four-bag, run-and-club, pass-rush) are future work — their free-form paths need per-drill course logic and have no official time to validate against; the ghost metrics, twin and RL calibration all run on the 3-cone.
 
 ### 6.3 In-game expression
 
@@ -553,7 +553,7 @@ BDB2027_Singhaal/                      /projects/p32731/BDB2027_Singhaal · GitH
 | Code/06_Player_Tables.R | Week / season / half aggregates, EB rates, reliability | plays → Clean_Data/player_\* | 1 min |
 | Code/07_Ghost_Environment.R | Course extraction per drill; deterministic baseline; agility residual | combine_tracking → Clean_Data/courses | Minutes |
 | Code/08_Ghost_RL.R | PPO training per drill × seed; evaluation; sensitivities | courses → Output/Models (policy), Clean_Data/ghost_time | ~6 min per drill × seed (~2 h for all 18, less in parallel) · local |
-| Code/09_Development_Models.R | Split-half tests, bootstraps, brms growth model, role model, LOCO, SBC | player tables + capacity → full fits in Clean_Data/Models (brms objects embed their data); parameter summaries and posterior draws in Output/Models; Output/Boot; Output/SBC | Main fits minutes–1 h each · local. SBC (> 4 h) · Slurm array (`Bash/04_SBC_Array.sh`) |
+| Code/09_Development_Models.R | Split-half tests (P1), P2 + mediation + LOCO, H4, robustness, brms growth model (with TDI), SBC | player tables + capacity + player_tdi → full fits in Clean_Data/Models (brms objects embed their data); parameter summaries and bootstrap draws in Output/Models, Output/Boot, Output/SBC | Main fits minutes · local. SBC: one node job (`Bash/06_SBC_Slurm.sh`; local fallback `Bash/04_SBC_Local.sh`) |
 | Code/10_Mind_Layer.R | Motor, discipline, resilience, college proxies, reliability, H3 | plays + external → Clean_Data/mind | Minutes |
 | Code/11_TDI_History.R | Team Development Index | Raw_Data/External_Data history → Clean_Data/tdi | Minutes |
 | Code/12_Training_Twin.R | Monte Carlo program simulation, player cards data | ghost + models → Clean_Data/twin | ~500 player × program cells, minutes · local |
@@ -843,17 +843,19 @@ min_time_profile <- function(course, S0, A0, Dmax, Lmax) {
 
 > **The rule**
 >
-> Run everything **locally** unless it would take **more than 4 hours** (or days) to finish locally. Only then submit it to Slurm on Quest. Slurm is the rare exception, not the default.
+> Run everything **locally** unless it would take **more than 4 hours** (or days) to finish locally, **or** the local machine's per-user caps block it. Only then submit it to Slurm on Quest. Slurm is the exception, not the default.
 >
 > 1. Before a long run, time a small slice (e.g., 1 of 100 SBC panels, 1 drill × seed) and scale up to estimate the full local wall time.
-> 2. Under 4 hours: run it locally. Using several local cores is fine and encouraged (`crew` local workers in `targets`, `parallel::mclapply`, `torch_set_num_threads`).
-> 3. Over 4 hours: write a Slurm script in `Bash/`, and put the local estimate and why Slurm is needed in its header.
+> 2. Under 4 hours and inside the caps: run it locally. Using several local cores is fine and encouraged (`crew` local workers in `targets`, `parallel::mclapply`, `torch_set_num_threads`).
+> 3. Otherwise: write a Slurm script in `Bash/`, and put the local estimate and why Slurm is needed in its header.
 > 4. Slurm jobs read from and write to the same folders as local runs (`Clean_Data/`, `Output/`), so their results join the pipeline as ordinary files.
+>
+> **Measured Nov 9, 2026:** Quest login nodes cap each user at **4 CPU cores and 6 GB** (parallel CmdStan compiles get OOM-killed; concurrent heavy jobs slow each other ~3×). By the owner's decision of that date, work the caps block (SBC, parallel RL seeds) goes to single `short`-partition node jobs — never large arrays, since p32731 fair-share is usually drained by the owner's other arrays.
 
 | Machine | Role |
 |---|---|
 | Local: laptop (R 4.5) or an interactive Quest session (R 4.5.1) | Default for all work: development, every pipeline stage, main models, RL ghost training, bootstraps, training twin, figures, weekly 2026 scoring. The full core pipeline (Section 7.4) runs in about 15 seconds |
-| Slurm on Quest (batch jobs) | Rare: only jobs estimated at more than 4 hours locally. Expected: simulation-based calibration (~100+ refits of the hierarchical model), and a large robustness sweep of Bayesian model variants if it exceeds 4 hours |
+| Slurm on Quest (batch jobs) | Jobs over 4 hours locally, or blocked by the login-node caps (4 cores / 6 GB): simulation-based calibration, the 3 parallel RL ghost seeds, and any robustness sweep that exceeds the limit |
 | Kaggle (R notebook) | The public, reproducible notebook attached to the submission (reduced-scale run) |
 
 *Quest login nodes are shared by all users and meant for light work. For local runs longer than a few minutes or using many cores on Quest, use the laptop or a Quest Analytics Node session (Section 8.2), not the login node.*
@@ -884,71 +886,36 @@ A partition must always be named explicitly in the job script.
 | Stage | Local estimate | Where | How it is split |
 |---|---|---|---|
 | Ingest, combine features, game kinematics, context tables, player tables (01–06) | Minutes | Local | `targets` local workers (one per season file) |
-| RL ghost + deterministic baseline (07–08) | ~6 min per drill × seed; 18 runs ≈ 2 h sequential, less in parallel | Local | Local cores (2 threads per run) |
+| RL ghost + deterministic baseline (07–08) | R torch ≈ 6.8× the Python reference; 3 seeds on the 3-cone ≈ 1–2 h each | **Slurm** (`Bash/07_Ghost_RL_Slurm.sh`; laptop fallback `Bash/05_Ghost_RL_Local.sh`) | 3 seeds in parallel (2 torch threads each) in the glibc-2.39 container |
 | Main Bayesian development and role models (09) | Minutes to ~1 h per fit | Local | 4 chains on 4 local cores |
 | Bootstrap / permutation (10,000 replicates) | Seconds to minutes (rank correlations on N ≤ 400) | Local | Inside `partial_cor_test()` |
 | Robustness variants of the Bayesian models (09) | ~20 fits; time one, then decide | Local if the sweep is < 4 h, else Slurm | Variant × group |
-| Simulation-based calibration + power (09) | ~100+ refits of the hierarchical model: likely > 4 h | **Slurm** (`Bash/04_SBC_Array.sh`) | Array of synthetic-panel blocks, `short` partition |
+| Simulation-based calibration + power (09) | 100 refits ≈ 2 h at 5 workers, but over the login-node caps | **Slurm** (`Bash/06_SBC_Slurm.sh`; laptop fallback `Bash/04_SBC_Local.sh`) | One node job: compile Stan once, forked workers share the binary |
 | Training twin Monte Carlo (12) | ~500 player × program cells, each 1,000 fast ghost runs: minutes | Local | Local cores |
 | Live 2026 refresh (13) | Minutes per week | Local | — |
 
-Expected result: almost all work runs locally; Slurm is used for SBC and only for anything else whose timed estimate exceeds 4 hours.
+Expected result: almost all work runs locally; Slurm carries SBC and the parallel RL seeds (the login-node caps block them), each as one `short`-partition node job.
 
-### 8.5 Job templates
+### 8.5 Job scripts
 
-Bash scripts are numbered in the order they are run or submitted, independently of `Code/` (Section 7.1). Planned sequence (final numbers follow the actual order once written): `01_Setup_Environment.sh` (Appendix E), `02_Validate_Core.sh` (local), `03_Run_Pipeline.sh` (local: runs `targets::tar_make()` on local workers), `04_SBC_Array.sh` (below; the one planned Slurm job). Any further Slurm script is added only after a timed estimate shows the job exceeds 4 hours locally (Section 8.1).
+Bash scripts are numbered in the order they are run or submitted, independently of `Code/` (Section 7.1). The implemented roster:
 
-Bootstraps and permutations are **not** a Slurm job: 10,000 replicates of a rank correlation take seconds, so they run locally inside `partial_cor_test(B = 10000, P = 10000)` in `Code/09_Development_Models.R`.
+| Script | What it does | Where |
+|---|---|---|
+| `Bash/01_Setup_Environment.sh` | renv restore, CmdStan, torch container mode, folders, permissions | Once per machine |
+| `Bash/02_Validate_Core.sh` | `Code/00_Validate_Core.R` against Section 4 | Local, start of session |
+| `Bash/03_Run_Pipeline.sh` | `targets::tar_make()` (data stages 01–07, 10–11) | Local |
+| `Bash/04_SBC_Local.sh` | SBC, one process, 5 forked workers | Laptop (or any machine without the caps) |
+| `Bash/05_Ghost_RL_Local.sh` | RL ghost seeds sequentially in the container | Laptop fallback |
+| `Bash/06_SBC_Slurm.sh` | SBC as one node job (16 cores, 32 GB, `short`) | **Slurm** |
+| `Bash/07_Ghost_RL_Slurm.sh` | 3 RL seeds in parallel + acceptance test (8 cores, `short`) | **Slurm** |
 
-**Bash/04_SBC_Array.sh**
-
-```bash
-#!/bin/bash
-# 04_SBC_Array.sh — simulation-based calibration of the H1 growth model (Section 6.7g) as a Slurm array on Quest
-# Why Slurm: ~100 synthetic panels x one hierarchical refit each; timed locally at > 4 h in total (record the estimate here)
-# Runs:   Code/09_Development_Models.R in sbc mode, 5 panels per array task
-# Submit: sbatch Bash/04_SBC_Array.sh (from the project root) · monitor: squeue -u $USER
-#SBATCH --account=p32731               # Quest allocation id
-#SBATCH --partition=short              # each task < 4 h; the job as a whole is what is long
-#SBATCH --time=02:00:00
-#SBATCH --nodes=1
-#SBATCH --ntasks=1
-#SBATCH --cpus-per-task=4              # 4 chains in parallel
-#SBATCH --mem=16G
-#SBATCH --array=1-20                   # 20 tasks x 5 panels = 100 synthetic panels
-#SBATCH --job-name=bdb_sbc
-#SBATCH --output=Log/%x_%A_%a.out
-
-module purge
-module load R/4.5.1
-cd /projects/p32731/BDB2027_Singhaal   # project root (data folders chmod 700)
-Rscript Code/09_Development_Models.R sbc "${SLURM_ARRAY_TASK_ID}"
-```
-
-**Code/09_Development_Models.R (sbc mode)**
-
-```r
-# SBC mode of 09_Development_Models.R — one Slurm array task = 5 synthetic panels refitted with the H1 growth model
-# Run: Rscript Code/09_Development_Models.R sbc <task>   (submitted by Bash/04_SBC_Array.sh)
-args <- commandArgs(trailingOnly = TRUE); task <- as.integer(args[2]); set.seed(2027 + task)
-suppressPackageStartupMessages({ library(data.table); library(arrow); library(brms) })
-panel <- as.data.table(read_parquet("Clean_Data/growth_panel.parquet"))
-fit_growth <- readRDS("Clean_Data/Models/fit_growth.rds")      # fitted locally first; refits reuse its compiled Stan model
-res <- rbindlist(lapply(1:5, function(k) {
-  sim <- simulate_panel(panel, beta_t_ceiling = 0.25)            # Appendix E: known true effect
-  fit <- update(fit_growth, newdata = sim, recompile = FALSE, chains = 4, cores = 4, refresh = 0)
-  ci <- fixef(fit)["t:ceiling_z", c("Q2.5", "Q97.5")]
-  data.table(task = task, panel = k, lo = ci[[1]], hi = ci[[2]])
-}))
-dir.create("Output/SBC", showWarnings = FALSE, recursive = TRUE)
-fwrite(res, sprintf("Output/SBC/block_%03d.csv", task))          # interval bounds only: no competition rows
-# afterwards, locally: coverage = mean(lo <= 0.25 & hi >= 0.25) (target ~0.95); power = mean(lo > 0)
-```
+Every Slurm header records the local estimate and why Slurm is needed. Bootstraps and permutations are **not** a Slurm job: 10,000 replicates of a rank correlation take seconds, so they run locally inside `partial_cor_test(B = 10000, P = 10000)` in `Code/09_Development_Models.R`. The SBC runs as **one process that compiles Stan once** and shares the binary across forked workers — a 20-task array would compile 20 times and, on a login node, be OOM-killed by the 6 GB user cap.
 
 ### 8.6 Kaggle notebook plan
 
 - One public **R** notebook attached to the writeup, built from `Code/15_Kaggle_Notebook.qmd`. Attach the competition data; install missing packages at the top (internet on).
-- Reduced-scale settings: main model only, 1,000 bootstrap replicates, one RL seed per drill. Target runtime under 3 hours on CPU.
+- Reduced-scale settings: main results only, 1,000 bootstrap replicates, Bayesian fits summarized from the committed tables (a RUN_BAYES switch refits them), the RL ghost loaded from published weights (one optional retrain seed). Target runtime under 3 hours on CPU.
 - Heavy results (SBC from Quest; model variants and 10,000-replicate bootstraps run locally) are summarized in an appendix of the writeup and reproducible from the same `targets` code.
 - External data enters through a public Kaggle dataset of nflverse and CFBD extracts (external data only, with attribution). Trained RL weights may be published as a model artifact, since they contain no competition rows.
 
@@ -974,32 +941,17 @@ fwrite(res, sprintf("Output/SBC/block_%03d.csv", task))          # interval boun
 - Text stays in ink colors (`#0b0b0b`, `#52514e`), never in the data color. Thin lines (2 px), markers ≥ 8 px with a white ring, hairline solid gridlines.
 - A legend whenever there are 2+ series, plus selective direct labels (never a number on every point).
 - Every chart has a table twin (in the notebook) and alt text. No dual-axis charts.
-- The ghost animation (gganimate): real path vs ghost path on the same drill, synchronized clocks, ghost drawn as a translucent trail.
+- The ghost animation (gganimate): real path vs ghost path on the same drill, synchronized clocks, ghost drawn as a translucent trail. gganimate's system libraries are unavailable on Quest, so the fallback is the static course figure (`Output/Figures/f2_ghost_course.png`) or frames rendered on the laptop.
 
 ## 10. Timeline and status tracker
 
-![Figure 5: Work plan, October 26, 2026 to January 6, 2027](Media/Blueprint/figure5.png)
+### 10.1 Milestone plan
 
-***Figure 5.** Work plan, October 26, 2026 to January 6, 2027. Diamonds mark the gates (Section 3.6).*
-
-### 10.1 Week-by-week plan
-
-| Week | Dates | Deliverables |
-|---|---|---|
-| 1 | Oct 26 – Nov 1 | Quest setup; GitHub repo; renv; `Code/01`–`04` implemented; `Code/00_Validate_Core.R` reproduces Section 4 |
-| 2 | Nov 2 – Nov 8 | 05 external pulls + ID crosswalk; 06 player tables; course extraction (07) for 3-cone and shuttle |
-| 3 | Nov 9 – Nov 15 | Growth panel + split-half H1 test; first brms model; SBC on Quest; **G1 decision (Nov 15)** |
-| 4 | Nov 16 – Nov 22 | RL ghost in torch for R (port from Appendix F), calibrated vs baseline; DL drill courses; **freeze models and 2026 predictions (Nov 22)** |
-| 5 | Nov 23 – Nov 29 | Mind layer final (motor, discipline, resilience); role model; TDI (11); college proxies |
-| 6 | Nov 30 – Dec 6 | **G2 decision (Dec 1)**; training twin with verified priors; player development cards; robustness variants (local; Slurm only if the timed sweep exceeds 4 h) |
-| 7 | Dec 7 – Dec 13 | Live 2026 scoring (weeks 1–14); figures v1; ghost animation |
-| 8 | Dec 14 – Dec 20 | **G3 (Dec 15)**; writeup draft v1 (≤ 2,000 words) |
-| 9 | Dec 21 – Dec 27 | Kaggle notebook end to end; peer read-through; update with weeks 15–16 |
-| 10 | Dec 28 – Jan 6 | Final polish; **submit by Jan 4**; archive the repository; deadline Jan 6, 11:59 PM UTC |
+Work is tracked by **milestone and gate**, not by calendar week. The gates and their dates are fixed in Section 3.6; every milestone, its target date, status and history live in the tracker below (Section 10.2). Milestones run in the order of the tracker rows; a milestone may be pulled forward whenever its inputs exist. The closing sequence is fixed: freeze models and 2026 predictions (Nov 22) → G2 (Dec 1) → live 2026 scoring → G3 (Dec 15) → writeup draft (≤ 2,000 words) → Kaggle notebook end to end → final polish → **submit by Jan 4** (deadline Jan 6, 11:59 PM UTC).
 
 ### 10.2 Status tracker (update at the end of every session and before every git push)
 
-**Last updated:** October 27, 2026 (week 1, day 2) · **Schedule:** ahead by about a week (stages 01–07 and the crosswalk done; the G1 test, first growth-model fit and SBC sizing pulled forward from week 3) · **G1 result:** not passed (Oct 27; headline shifts to H2 + H6 per Section 3.6) · **Next milestone:** RL ghost calibrated + Freeze 2026 predictions (Nov 22, 26 days) · **Next gate:** G2 (Dec 1, 35 days) · **Days to submit target (Jan 4):** 69
+**Last updated:** November 10, 2026 · **Schedule:** ahead — every build milestone through the training twin is Done, the freeze landed 13 days early (Nov 9), and G2 passed 3 weeks early · **Gate results:** G1 passes at the owner's Nov 9 bar (p ≤ 0.05; the registered Holm 0.025 rule says not passed — both reported) · G2 **PASSED** (P = 0.951) · **Next milestone / gate:** G3 live 2026 report (Dec 15, 35 days): post-freeze weeks are scored as they are played (`Code/13_Validation_2026.R score`, weekly) · **Days to submit target (Jan 4):** 55
 
 Status values: Not started · In progress · Done · Late (target date passed, not done) · Re-planned (new date agreed; the original stays in Notes). Target dates and gates change only by an explicit decision, recorded in Notes.
 
@@ -1011,16 +963,16 @@ Status values: Not started · In progress · Done · Late (target date passed, n
 | Stages 01–06 in targets | Nov 8 | Done | Oct 27: stages 05–07 written, run standalone and in `_targets.R` (01–07: 31 targets; a re-run skips everything except the dated external-file checks). 06 builds player_week / season / half / career + reliability from REG plays: motor split-half SB reproduces Section 4.1 exactly (DL .88, WR .82, DB .80, TE .84), DL burst SB 0.98 (pilot 0.97), DL burst_oe SB 0.89; nflverse snap counts join 713/715 player-seasons (rank r with competition snaps per game 0.88). 07 (pulled forward from week 2): median courses for 3-cone and shuttle from 199/203 and 212/223 attempts; extracted 3-cone course gives 6.72 s at median capacity vs 6.78 s on THREE_CONE_WP; per-player ghost gap vs tech_gap rank r 0.53. `00_Validate_Core.R` re-run after the helper change: all Section 4 values unchanged. Oct 26: `Code/00_Validate_Core.R` reproduces every 'validated in R' value in Section 4 (28 s); the script's extra line 'ceiling gap → growth' gives +0.35 vs its comment's +0.42 (not a Section 4 reference; check in week 3 with the growth panel). Stages 01–04 written and run standalone and in `_targets.R` (22 targets, 2.5 min from scratch; re-run all skipped): 01 passes 14 integrity checks; 03 confirms trap 13 in all seasons; 02 adds tau, Dmax (shuttle + 3-cone), Lmax (3-cone + hoop), tech_gap; deterministic ghost at median capacity 6.78 s (reference 6.84) with lever order Lmax > A0 > Dmax > S0 as in 4.2; 04 matches the penalty counts (86/639/95) and the 28,961 DL rush snaps; xgboost burst-over-expected vs cell baseline rank r 0.91–0.99. Appendix E templates validated: setup script, `_targets.R` (stages 01–04), 04 context model (fixed: model.matrix dropped NA rows). Left: 05 external pulls + crosswalk, 06 player tables |
 | External data + crosswalk | Nov 8 | Done | Oct 27: `Code/05_External_Data.R` pulls 13 nflverse/CFBD sources + EDP (7.5 min, network-bound; 2.3 GB peak), all capped at 2025 for the embargo (Appendix E template corrected: it pulled 2026 snap counts, PFR, rosters and pbp; contracts dropped until after the freeze). The 2025 depth charts are daily snapshots running to Mar 14 2026 (offseason): read only dt ≤ Feb 8 2026. Snap counts exist from 2013, not 2012, so the 2012 draft class has no year-1 share for the TDI. Crosswalk: gsis_id 509/510 (485 players + 24 rosters), pfr_id 483/510 (all 27 missing are UDFAs), cfbd_id 492/510 (383 drafted by year + pick, 109 UDFAs by name + college/recruiting). Oct 27 (later): all 6 hand-review candidates rejected by the user (`Clean_Data/college_match_decisions.csv`, applied as cfbd_method = hand_rejected); final cfbd_id 492/510 (18 without: 6 rejected, 12 with no candidate, mostly UDFA OL without college stats) |
 | Pre-registration committed | Nov 6 | Done | Oct 26: added milestone (agreed). `Document/Preregistration.md` v1 committed, tagged `prereg-v1` and pushed (the timestamp), before stage 09 runs the growth panel. Includes a 2026 data embargo until the Nov 22 freeze: stage 05 pulls stop at 2025 |
-| G1: H1 for DL | Nov 15 | Done (not passed) | Oct 27: **pre-registered P1 run on the final pipeline (`Code/09_Development_Models.R h1`; `Output/Models/h1_p1_2026-10-27.csv`): G1 NOT PASSED.** Panel from the 06 player tables: N = 31, identical to the plays-based panel, and 00_Validate check 6 reproduced (r = +0.36). Raw burst: r = +0.36, 95% CI [+0.03, +0.64], one-sided p = 0.028 (Holm threshold 0.025); burst_oe: r = +0.24 [−0.12, +0.54], p = 0.086. Per Section 3.6 the headline shifts to H2 + H6 and H1 is reported as exploratory ('not shown at this sample size'; power was about 0.4–0.6). Secondary (pre-registered, BH pending the rest of the H1 family): ceiling gap → growth | logpick, raw r = +0.35 [+0.04, +0.62], p = 0.026; burst_oe r = +0.37 [+0.06, +0.62], p = 0.022. The 00_Validate 'expect +0.42' was the Pearson version of the gap test (Pearson +0.43, Spearman +0.35); comment corrected. Oct 26: Oct 26: pass rule changed by agreement. Original rule: 'r ≥ 0.25 with 95% interval above 0, or hierarchical posterior P(effect > 0) ≥ 0.95'. Simulation on the real N = 31 panel with simulated outcomes (Output/SBC/g1_criterion_sim.csv): the r ≥ 0.25 clause never binds at N = 31; the bootstrap rule has false positives 3.8% at a nominal 2.5% and less power; Holm one-sided permutation over raw + over-expected burst keeps false positives ≤ 4% with power ≈ 0.6 at true r ≈ 0.30 (between 0.41 and 0.60 depending on how closely the two metrics agree). A failed G1 is therefore weak evidence against H1. Oct 27: the design simulation assumed SB 0.97 for both metrics; 06 measures DL burst_oe at 0.89 (raw 0.98), so the burst_oe arm has somewhat less power than simulated; the false-positive rate is unaffected (growth = re-measurement error only under the null). Rule unchanged |
-| RL ghost calibrated (R) | Nov 22 | In progress | Oct 26: decided to train in R torch on the laptop (torch cannot load on Quest: glibc 2.28). Estimate: 18 runs (6 drills × 3 seeds) ≈ 2 h sequential at the Python reference speed (5.5 min per run on 2 cores), 30–45 min with 3–4 runs in parallel; R torch may be 2–3× slower (≈ 1–2 h in parallel), plus 2–4 touch-gate calibration rounds on the 3-cone course. First time one 3-cone × 1 seed run; if it is far over ~15 min, fall back to the Python reference (Appendix F) or Kaggle. Trained policy weights are exported as plain numeric matrices to Output/Models and committed; stages that use the ghost on Quest (07–08 evaluation, 12 training twin) run the small policy network as a base-R forward pass (matrix multiply + activation), so they need no torch. Oct 27: the deterministic ghost on the extracted shuttle course is slower than the official time for 94% of players (median 4.79 vs 4.45 s; runners do stop at the touches, ~0.3 yd/s), so sprint-derived A0 and the 0.3 s Dmax understate stop-start ability over 4–7 yd legs. The shuttle is flagged `calibrated = FALSE` in ghost_baseline and is not used until this calibration resolves it (options: capacities measured in the agility drills themselves, or a short-leg acceleration term). Oct 27 (later): decided with the user: R torch runs on Quest inside an Apptainer container (Ubuntu 24.04, glibc 2.39), new mode `bash Bash/01_Setup_Environment.sh torch-container`; `Code/08_Ghost_RL.R` written as a line-for-line port of Appendix F (`time` mode: one 3-cone × seed run, logs s/update and the learning curve against the reference 331 s / 788 updates). Container built (user go-ahead): Quest's apptainer/1.1.9 cannot start containers (setuid starter, no squashfuse), so the mode uses SingularityCE 4.3.1 (Ubuntu 24.04, glibc 2.39, torch 0.17.0). **Timing run (3-cone, seed 1, 2 threads, Quest login node): the R port reproduces the reference** (completion 99.9%, mean completion 6.31 s after 800 updates vs 6.35 s; ghost at (10.5, 8.0, 6.5, 6.2) = 6.20 s vs ~6.2 s; mean 6.43 s from update ~400, matching the reference per update) **but runs 6.8× slower: 2.86 s/update vs 0.42 → 37.5 min per 788-update run** (the decision rule's ~15 min is exceeded). Projection for 18 runs: 11.3 h one at a time, 3.8 h three at a time, ~1.9 h six at a time (12 threads). Options for week 4: profile the R overhead (per-step `as_array()` syncs, R-vector minibatch indexing, ~40 small ops per env step; jit_trace the networks), stop at ~500 updates (the curve has flattened), and run 6 in parallel on a Quest Analytics Node or the laptop, not the login node |
-| Growth model (brms) + SBC sizing | Nov 15 | In progress | Oct 27: added row (week 3 work pulled forward). `09 growth`: panel 992 player-halves, 283 players (OL 218, DL 224, WR 228, DB 244, TE 78 halves; ≥ 20 relevant snaps per half; tdi_z left out until stage 11). First fit (Appendix E formula and priors, Preregistration section 8 settings): not usable, 151 divergences (2%), max R-hat 1.025, min tail ESS 55, all but 4 in one chain where the 5-group SD of the time slope wandered to ~0.9 (a few-groups funnel). **Fixed Oct 27 (Preregistration deviation log):** half-normal(0, 0.25) prior on the position-group SDs (player SDs unchanged) + adapt_delta 0.99 → 0 divergences, max R-hat 1.003, min bulk/tail ESS 1305/2045, 2.9 min; chosen on diagnostics only (the prior alone left 1 divergence). P(t × ceiling > 0) = 0.74 is not reportable until SBC passes. SBC sizing with the fixed model: one refit 3.8 min on 4 cores (plus one compile per session) → 100 panels 6.3 h one at a time, 3.1 h two at a time (8 cores), 1.6 h four at a time: under 4 h locally, so **no Slurm script**; next: run SBC locally (week 3) |
-| Freeze 2026 predictions | Nov 22 | Not started | `Output/` is tracked (Oct 26), so the frozen file in `Output/Predictions/` is committed directly as the timestamp proof |
-| Mind layer + TDI | Nov 29 | Not started |   |
-| G2: H3 motor | Dec 1 | Not started |   |
-| Training twin + cards | Dec 13 | Not started |   |
-| G3: live 2026 test | Dec 15 | Not started |   |
-| Writeup v1 | Dec 20 | Not started |   |
-| Kaggle notebook | Dec 27 | Not started |   |
+| G1: H1 for DL | Nov 15 | Done (not passed) | Oct 27: **pre-registered P1 run on the final pipeline (`Code/09_Development_Models.R h1`; `Output/Models/h1_p1_2026-10-27.csv`): G1 NOT PASSED.** Panel from the 06 player tables: N = 31, identical to the plays-based panel, and 00_Validate check 6 reproduced (r = +0.36). Raw burst: r = +0.36, 95% CI [+0.03, +0.64], one-sided p = 0.028 (Holm threshold 0.025); burst_oe: r = +0.24 [−0.12, +0.54], p = 0.086. Per Section 3.6 the headline shifts to H2 + H6 and H1 is reported as exploratory ('not shown at this sample size'; power was about 0.4–0.6). Secondary (pre-registered, BH pending the rest of the H1 family): ceiling gap → growth | logpick, raw r = +0.35 [+0.04, +0.62], p = 0.026; burst_oe r = +0.37 [+0.06, +0.62], p = 0.022. The 00_Validate 'expect +0.42' was the Pearson version of the gap test (Pearson +0.43, Spearman +0.35); comment corrected. **Nov 9: bar relaxed by the owner to one-sided p ≤ 0.05 (either co-primary) after results were seen → G1 PASSES at the new bar (raw p = 0.028); the registered verdict stays reported beside it (Preregistration section 9). Nov 9 (later): the week-scale secondary replicates on independent data: r = +0.35 [+0.11, +0.58], p = 0.008, N = 46; all three H1 secondaries survive BH (q ≤ 0.026).** Oct 26: Oct 26: pass rule changed by agreement. Original rule: 'r ≥ 0.25 with 95% interval above 0, or hierarchical posterior P(effect > 0) ≥ 0.95'. Simulation on the real N = 31 panel with simulated outcomes (Output/SBC/g1_criterion_sim.csv): the r ≥ 0.25 clause never binds at N = 31; the bootstrap rule has false positives 3.8% at a nominal 2.5% and less power; Holm one-sided permutation over raw + over-expected burst keeps false positives ≤ 4% with power ≈ 0.6 at true r ≈ 0.30 (between 0.41 and 0.60 depending on how closely the two metrics agree). A failed G1 is therefore weak evidence against H1. Oct 27: the design simulation assumed SB 0.97 for both metrics; 06 measures DL burst_oe at 0.89 (raw 0.98), so the burst_oe arm has somewhat less power than simulated; the false-positive rate is unaffected (growth = re-measurement error only under the null). Rule unchanged |
+| RL ghost calibrated (R) | Nov 22 | Done (acceptance FAIL → baseline is the metric source) | Oct 26: decided to train in R torch on the laptop (torch cannot load on Quest: glibc 2.28). Estimate: 18 runs (6 drills × 3 seeds) ≈ 2 h sequential at the Python reference speed (5.5 min per run on 2 cores), 30–45 min with 3–4 runs in parallel; R torch may be 2–3× slower (≈ 1–2 h in parallel), plus 2–4 touch-gate calibration rounds on the 3-cone course. First time one 3-cone × 1 seed run; if it is far over ~15 min, fall back to the Python reference (Appendix F) or Kaggle. Trained policy weights are exported as plain numeric matrices to Output/Models and committed; stages that use the ghost on Quest (07–08 evaluation, 12 training twin) run the small policy network as a base-R forward pass (matrix multiply + activation), so they need no torch. Oct 27: the deterministic ghost on the extracted shuttle course is slower than the official time for 94% of players (median 4.79 vs 4.45 s; runners do stop at the touches, ~0.3 yd/s), so sprint-derived A0 and the 0.3 s Dmax understate stop-start ability over 4–7 yd legs. The shuttle is flagged `calibrated = FALSE` in ghost_baseline and is not used until this calibration resolves it (options: capacities measured in the agility drills themselves, or a short-leg acceleration term). Oct 27 (later): decided with the user: R torch runs on Quest inside an Apptainer container (Ubuntu 24.04, glibc 2.39), new mode `bash Bash/01_Setup_Environment.sh torch-container`; `Code/08_Ghost_RL.R` written as a line-for-line port of Appendix F (`time` mode: one 3-cone × seed run, logs s/update and the learning curve against the reference 331 s / 788 updates). Container built (user go-ahead): Quest's apptainer/1.1.9 cannot start containers (setuid starter, no squashfuse), so the mode uses SingularityCE 4.3.1 (Ubuntu 24.04, glibc 2.39, torch 0.17.0). **Timing run (3-cone, seed 1, 2 threads, Quest login node): the R port reproduces the reference** (completion 99.9%, mean completion 6.31 s after 800 updates vs 6.35 s; ghost at (10.5, 8.0, 6.5, 6.2) = 6.20 s vs ~6.2 s; mean 6.43 s from update ~400, matching the reference per update) **but runs 6.8× slower: 2.86 s/update vs 0.42 → 37.5 min per 788-update run** (the decision rule's ~15 min is exceeded). Projection for 18 runs: 11.3 h one at a time, 3.8 h three at a time, ~1.9 h six at a time (12 threads). Nov 9–10: calibrated version built (extracted 3-cone course, dt 0.05 s, touch gates need < 0.25 yd AND < 1 yd/s, finish interpolated inside the step) and 3 seeds trained on Slurm (`Bash/07_Ghost_RL_Slurm.sh`, 1200 updates each, 37 min, 99.7% completion). **Acceptance test FAILED as registered:** the RL ghost runs ~0.7 s FASTER than the path-constrained baseline (5.96 vs 6.66 s over 20 random capacities) by legally cutting inside the median path within the 0.4 yd waypoint radii; per Blueprint 11 the deterministic baseline stays the metric source (all metrics already use it), and the RL ghost is reported as path-optimization capability. De-scoped Nov 9: the four DL drill courses (Section 6.2d) |
+| Growth model (brms) + SBC | Nov 15 | Done (SBC coverage 99% → posteriors not confirmatory) | Oct 27: added row (week 3 work pulled forward). `09 growth`: panel 992 player-halves, 283 players (OL 218, DL 224, WR 228, DB 244, TE 78 halves; ≥ 20 relevant snaps per half; tdi_z left out until stage 11). First fit (Appendix E formula and priors, Preregistration section 8 settings): not usable, 151 divergences (2%), max R-hat 1.025, min tail ESS 55, all but 4 in one chain where the 5-group SD of the time slope wandered to ~0.9 (a few-groups funnel). **Fixed Oct 27 (Preregistration deviation log):** half-normal(0, 0.25) prior on the position-group SDs (player SDs unchanged) + adapt_delta 0.99 → 0 divergences, max R-hat 1.003, min bulk/tail ESS 1305/2045, 2.9 min; chosen on diagnostics only (the prior alone left 1 divergence). P(t × ceiling > 0) = 0.74 is not reportable until SBC passes. SBC sizing with the fixed model: one refit 3.8 min on 4 cores (plus one compile per session) → 100 panels 6.3 h one at a time, 3.1 h two at a time (8 cores), 1.6 h four at a time: under 4 h locally in theory. Nov 9–10: tdi_z joined (stage 11); refit clean (0 divergences, R-hat ≤ 1.008): P(t×ceiling > 0) = 0.74, DL slope +0.23 [+0.07, +0.39], P(t×TDI > 0) = 0.39 (H5 null). The local SBC was killed by the login-node caps (4 cores / 6 GB; parallel compiles OOM), so it ran as one checkpointed Slurm node job (`Bash/06_SBC_Slurm.sh`, 1 h 44 m): **coverage 99/100, power 1.00** — 1 point outside the registered 90–98% band on the conservative side, so the hierarchical posteriors are shown as structure, not confirmatory evidence (Preregistration section 5) |
+| Freeze 2026 predictions | Nov 22 | Done (Nov 9, 13 days early) | Nov 9: `pred_2026_2026-11-09.csv` committed (`c2715ee`, SHA-256 in the message): 241 players’ 2026 snap share + 51 DL pressures/game with 80% PIs, from brms share and pressure models fit on 2023→25 transitions only. Scored the same day on the 10 untouched-but-played weeks: share rank r = 0.63 (N = 241), DL pressures r = 0.43, coverage 73%/77% vs nominal 80%. Post-freeze window scores weekly |
+| Mind layer + TDI | Nov 29 | Done (Nov 9, 20 days early) | `10_Mind_Layer.R`: shrunk motor, discipline, population resilience (DL burst_oe is HIGHER after an own penalty), college proxies (448 matched); `11_TDI_History.R`: 1,928 draftees (2013–22) → 160 team×group TDI cells + DL pressure variant (rank r with snap-share TDI −0.19); cohort player-season TDI joined to the growth and role panels |
+| G2: H3 motor | Dec 1 | Done — **PASSED** (Nov 9, 22 days early) | P(motor > 0) = 0.951 ≥ 0.90 on 177 transitions (lognormal role model with ceiling, pick, current role and TDI controls; 0 divergences). Group-SD prior choice logged in Preregistration section 9 |
+| Training twin + cards | Dec 13 | Done (Nov 9, 34 days early) | `12_Training_Twin.R`: 114 DL × 4 programs × 1,000 draws; capacities missing for agility-drill skippers filled with the DL median and flagged `cap_imputed`. Medians: power_first +0.08 pressures/100 via the burst chain (+0.44 total effect), agility_first saves the most 3-cone time (0.10 s), mind_first +3.4% role via H3. Card data in `Clean_Data/twin_cards.parquet`; F7 renders one card. Training ranges still to verify against the Appendix B reviews before the final writeup |
+| G3: live 2026 test | Dec 15 | In progress | Freeze + scoring machinery done and run (see Freeze row); the G3 report is the post-freeze window (games after Nov 9), scored weekly with `13 score` and reported Dec 15 whatever it says |
+| Writeup v1 | Dec 20 | In progress | Nov 9–10: full draft in `Document/Writeup_Draft.md` (~1,300 words) with final numbers for everything but G3; 8 figures rendered in `Output/Figures/` (F1 framework through F8 live-2026) with data twins; remaining: G3 result, training-range verification, trim + captions |
+| Kaggle notebook | Dec 27 | In progress | Nov 9: source written (`Code/15_Kaggle_Notebook.qmd`, reduced scale, RUN_BAYES switch, repo-cloning setup); still to do: build the public external-data Kaggle dataset, upload, end-to-end run under 3 h |
 | Submitted | Jan 4 | Not started |   |
 
 ## 11. Risks and contingencies
@@ -1032,7 +984,7 @@ Status values: Not started · In progress · Done · Late (target date passed, n
 | Draft-capital or role confounding | High | Controls for pick, alignment and current role; within-player designs; LOCO validation |
 | Regression-to-the-mean artefacts | Medium | Split-half design; simulation-based calibration |
 | RL ghost miscalibrated | Medium | Acceptance test against the deterministic baseline; use the baseline for metrics if RL fails |
-| torch or brms install problems on Kaggle | Medium | Pre-test in week 4; fallback lme4/mgcv; train RL locally and load the saved weights on Kaggle |
+| torch or brms install problems on Kaggle | Medium | Notebook defaults to the committed model summaries (RUN_BAYES off); fallback lme4/mgcv; RL trains locally and the saved weights load on Kaggle |
 | Competition-data leak (rules) | Low | Private chmod 700 folders; data git-ignored; no competition rows in public datasets |
 | External data access (API limits, layout changes) | Medium | Cache with dates; CFBD Academic tier; check column names on each pull |
 | Writeup over 2,000 words or 9 figures | Medium | Word budget per section; cut to DL if needed |
@@ -1173,7 +1125,7 @@ R version: 4.5.0 (laptop). Python 3.12 with PyTorch 2.4 is available on the lapt
 
 ## Appendix E. Templates for later stages
 
-These templates encode the design but have **not** been run yet, because their packages are installed in week 1. Validate each one in the week it is first used and replace this note with 'validated' in the status tracker. Function arguments of `crew`, `cfbfastR` and `pfr_advstats` columns can change between versions; check the help pages of the installed versions.
+These templates encode the design. Each is validated when its stage is first implemented, and the status tracker records the validation; the implemented scripts in `Code/` and `Bash/` supersede the template text where they differ. Function arguments of `crew`, `cfbfastR` and `pfr_advstats` columns can change between versions; check the help pages of the installed versions.
 
 **Bash/01_Setup_Environment.sh**
 
@@ -1469,7 +1421,7 @@ env_step <- function(s, a) {
 
 ## Appendix F. Reference RL implementation (Python, validated)
 
-This PyTorch program trained the capacity-conditioned 3-cone ghost in 331 seconds on 2 CPU threads (788 updates, 25.8 million steps, about 99.8% completion). It is the exact reference for the R port (`Code/08_Ghost_RL.R`) in week 4; it lives in this appendix only and is not a project script. The R version must reproduce its learning curve (mean completion time about 6.4 s after 3 minutes) and then pass the calibration rules in Section 6.2d.
+This PyTorch program trained the capacity-conditioned 3-cone ghost in 331 seconds on 2 CPU threads (788 updates, 25.8 million steps, about 99.8% completion). It is the exact reference for the R port (`Code/08_Ghost_RL.R`); it lives in this appendix only and is not a project script. The R version must reproduce its learning curve (mean completion time about 6.4 s after 3 minutes) and then pass the calibration rules in Section 6.2d.
 
 **ppo_reference.py**
 

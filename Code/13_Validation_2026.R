@@ -143,6 +143,9 @@ if (sys.nframe() == 0L) {
     obs_s <- observed_2026(snaps26, sched26, xwalk, pm, freeze_date)
     obs_p <- observed_press_2026(pfr26, sched26, xwalk, pm, freeze_date)
     grid <- CJ(window = c("post_freeze", "pre_freeze"), class = c(FREEZE_CLASSES, NA))   # NA = both classes pooled
+    grid <- grid[window %in% obs_s[games_obs > 0, unique(window)]]   # a window is scored only once its games are played
+    if (!"post_freeze" %in% grid$window)
+      cat("13 score: no post-freeze 2026 games played yet; the P3 headline window is scored on a later run\n")
     res <- rbindlist(lapply(seq_len(nrow(grid)), function(i) {
       w <- grid$window[i]; cls <- grid$class[i]
       pr <- if (is.na(cls)) pred else pred[draft_year == cls]

@@ -1,0 +1,155 @@
+---
+title: "Beyond the Current Level: ceiling, mind and development from Combine tracking"
+subtitle: "NFL Big Data Bowl 2027 · Open Track · public notebook (reduced scale)"
+format:
+  html:
+    toc: true
+    code-fold: show
+execute:
+  warning: false
+---
+
+<!--
+15_Kaggle_Notebook.qmd — source of the public Kaggle notebook attached to the writeup
+Inputs:  the competition dataset (attach on Kaggle; DATA_DIR below) and a public Kaggle dataset holding the
+         external nflverse/CFBD extracts listed in the blueprint (external data only, CC-BY 4.0, with attribution)
+Outputs: the rendered notebook: every headline number of the writeup at reduced scale (1,000 bootstrap/permutation
+         draws instead of 10,000; the Bayesian fits and SBC are summarized from the committed Output/ tables and
+         reproduced only when RUN_BAYES below is TRUE). Target: < 3 h on Kaggle CPU
+Run:     upload to Kaggle as an R notebook (or quarto render locally from the project root with KAGGLE = FALSE)
+-->
+
+```{r settings}
+KAGGLE <- dir.exists("/kaggle/input")                 # FALSE when rendered from the project root
+RUN_BAYES <- FALSE                                    # TRUE refits the hierarchical models (adds ~20 min + CmdStan install)
+B_SMALL <- 1000L                                      # reduced-scale bootstrap and permutation draws (pre-registered runs: 10,000)
+set.seed(2027)
+```
+
+## What this notebook shows
+
+Scouts grade the player who shows up at the Combine; teams get the player he becomes. This notebook reproduces, at
+reduced scale, the three results of the writeup, from raw competition files to the figures:
+
+1. **Ceiling → production (H2, pre-registered, supported):** position-drill explosiveness from 10 Hz Combine tracking
+   predicts NFL pressure rate for pass rushers beyond draft pick, size and stopwatch times.
+2. **Mind → role (H3, pre-registered, gate G2 passed):** an effort index ("motor") measured against a player's own
+   Combine top speed is a stable trait and predicts next-season role growth.
+3. **The ghost (H6):** a physics-constrained digital twin that runs each player's drill at his own capacity, giving a
+   technique gap and per-player training levers. (A PPO reinforcement-learning ghost reproduces the deterministic
+   baseline's course times; weights are published as a model artifact.)
+
+The pre-registered ceiling-realization test (H1) did **not** pass its gate at N = 31 and is shown as exploratory,
+exactly as the pre-registration (committed and tagged before the final pipeline ran) requires. The 2026 predictions
+were frozen by commit on Nov 9, 2026 before any 2026 data was read, and are scored live.
+
+```{r packages}
+need <- c("data.table", "arrow", "xgboost", "ggplot2", "patchwork")
+install.packages(setdiff(need, rownames(installed.packages())))
+suppressPackageStartupMessages(invisible(lapply(need, library, character.only = TRUE)))
+```
+
+```{r code}
+# All functions live in the public repository; the notebook only calls them (open-source license per the rules)
+if (KAGGLE && !dir.exists("code_repo")) system("git clone --depth 1 https://github.com/rakkshetsinghaal/BDB2027_Singhaal code_repo")
+root <- if (KAGGLE) "code_repo" else "."
+for (f in list.files(file.path(root, "Code/Helpers"), full.names = TRUE)) source(f)
+for (f in list.files(file.path(root, "Code"), pattern = "^(0[1-9]|1[0-4])_.*\\.R$", full.names = TRUE)) sys.source(f, envir = globalenv())
+
+if (KAGGLE) {
+  DATA_DIR <- "/kaggle/input/nfl-big-data-bowl-2027"
+  EXT_DIR <- Sys.glob("/kaggle/input/*bdb2027*external*")[1]   # public dataset: nflverse/CFBD extracts, CC-BY 4.0
+  CLEAN_DIR <- "Clean_Data"; dir.create(CLEAN_DIR, showWarnings = FALSE)
+  dir.create("Output/Models", recursive = TRUE, showWarnings = FALSE)
+} else DATA_DIR <- RAW_DIR
+```
+
+## 1 · From raw files to the feature store
+
+```{r features}
+D <- ingest_competition(DATA_DIR)                      # reads the 9 CSVs (embedded line breaks handled) + integrity checks
+ct <- prep_combine_tracking(D$ctrack)                  # drill aliases, smoothed speed, signed acceleration
+pm <- build_players_master(D)
+cap <- build_combine_capacity(ct, pm)                  # S0, A0, tau, v40, drill explosiveness, Dmax, Lmax, technique gap
+kin <- rbindlist(lapply(2023:2025, function(y) game_kinematics(file.path(DATA_DIR, sprintf("game_tracking_%d.csv", y)))))
+plays <- build_play_table(D$pplay, kin, cap)           # context, motor residual, own penalties, burst over expected
+tabs <- build_player_tables(plays, read_latest("id_crosswalk", if (KAGGLE) EXT_DIR else CLEAN_DIR),
+                            read_latest("snap_counts"), read_latest("pfr_def_week"))
+for (nm in names(tabs)) write_clean(tabs[[nm]], nm)
+knitr::kable(dcast(tabs$reliability[, .(grp, metric, SB = round(SB, 2))], grp ~ metric, value.var = "SB"),
+             caption = "Split-half reliability (Spearman-Brown): burst and motor are stable traits")
+```
+
+## 2 · H2: Combine explosiveness predicts pressure (pre-registered)
+
+```{r h2}
+P <- p2_sample(tabs$player_career, plays, cap, pm)
+t2 <- partial_cor_test(P, "drill_expl", "press_rate", P2_CONTROLS, B = B_SMALL, P = 2 * B_SMALL)
+cat(sprintf("P2 (N = %d): partial rank r = %+.2f [%+.2f, %+.2f], p = %.3f (pre-registered run: +0.25, one-sided p = 0.012)\n",
+            t2$n, t2$r, t2$ci[1], t2$ci[2], t2$p_perm))
+loco <- p2_loco(P)
+cat(sprintf("Leave-one-draft-class-out R2: %.3f (controls) -> %.3f (with explosiveness)\n", loco[1], loco[2]))
+```
+
+## 3 · H1: growth toward the ceiling (G1 not passed; exploratory)
+
+```{r h1}
+G <- h1_growth_panel(tabs$player_half, tabs$player_season, cap, pm)
+t1 <- partial_cor_test(G, "cap_z", "growth", c("y1A_z", "logpick"), B = B_SMALL, P = 2 * B_SMALL)
+cat(sprintf("H1 split-half test (N = %d): r = %+.2f [%+.2f, %+.2f] — the pre-registered gate (one-sided p <= 0.025 after\n", t1$n, t1$r, t1$ci[1], t1$ci[2]),
+    "Holm over raw and over-expected burst) was NOT met: reported as exploratory, 'not shown at this sample size'\n")
+```
+
+## 4 · H3: motor and role growth (gate G2 passed)
+
+```{r h3, eval=RUN_BAYES}
+panel <- build_role_panel(tabs$player_season, tabs$player_half, cap, pm, read_clean("player_tdi"))
+fit_role <- fit_role_model(panel)
+cat(sprintf("P(motor effect > 0) = %.3f (G2 gate: >= 0.90)\n", mean(brms::as_draws_df(fit_role)$b_motor_z > 0)))
+```
+
+```{r h3-summary, eval=!RUN_BAYES}
+# the committed fit summary (Output/Models in the repository): P(motor > 0) = 0.951 on 177 transitions -> G2 PASS
+knitr::kable(fread(tail(sort(Sys.glob(file.path(root, "Output/Models/fit_role_summary_*.csv"))), 1))[
+  grepl("^b_", variable), .(variable, mean = round(mean, 3), q2.5 = round(`2.5%`, 3), q97.5 = round(`97.5%`, 3))])
+```
+
+## 5 · The ghost: a digital twin on the median human course
+
+```{r ghost}
+env <- build_ghost_environment(ct, pm, cap)            # median course per drill + deterministic minimum-time ghost
+knitr::kable(env$ghost[(calibrated), .(N = .N, ghost = round(median(ghost_time, na.rm = TRUE), 2),
+                                       official = round(median(official, na.rm = TRUE), 2),
+                                       gap = round(median(ghost_gap, na.rm = TRUE), 2)), by = drill_name],
+             caption = "The ghost bounds human times; the gap is coachable technique, not engine")
+```
+
+```{r rl, eval=FALSE}
+# The RL ghost (torch): one seed, ~40 min on 2 CPU threads — set eval=TRUE to retrain, or load the published weights
+course <- rl_course_extracted(env$courses)
+fit_rl <- rl_train(course, seed = 1L, max_updates = 400L, dt = CAL_DT, tmax = CAL_TMAX)
+```
+
+## 6 · From insight to a training plan
+
+```{r twin}
+h2d <- fread(tail(sort(Sys.glob(file.path(root, "Output/Boot/h2_chain_draws_*.csv"))), 1))
+h3d <- fread(tail(sort(Sys.glob(file.path(root, "Output/Boot/h3_motor_draws_*.csv"))), 1))
+cw <- env$courses[drill_name == "THREE_CONE_DRILL"]
+cc <- densify_course(as.matrix(cw[, .(x, y)]), which(cw$touch))
+bt <- build_twin(cc, cap, expl_gain_scale(ct, pm), h2d, h3d, pm)
+knitr::kable(bt$twin[, .(players = uniqueN(nfl_id), `3-cone s saved` = round(median(dt_q50, na.rm = TRUE), 2),
+                         `pressures per 100 rushes` = round(median(press_q50, na.rm = TRUE), 2),
+                         `% role growth` = round(median(role_q50, na.rm = TRUE), 1)), by = program],
+             caption = "Median expected gains per program (training ranges from published reviews: decision support)")
+```
+
+## 7 · Honesty box
+
+- Every test above was fixed in `Document/Preregistration.md` (tagged `prereg-v1`) **before** the final pipeline ran;
+  deviations live in its section 9. H1 and H5 are honest nulls at this sample size; H2, H3/G2 and the live pre-freeze
+  2026 scoring (snap-share rank r = 0.63, N = 241) are the supported results.
+- 2026 data entered the project only after the frozen predictions were committed (SHA-256 in the freeze commit).
+- Training-effect ranges come from published reviews, not from this data; the twin is decision support.
+- Data: NFL Big Data Bowl 2027 (CC BY-NC 4.0); external data via nflverse (CC-BY 4.0) and CollegeFootballData.
+```

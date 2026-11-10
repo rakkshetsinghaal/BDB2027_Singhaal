@@ -2,7 +2,8 @@
 # Inputs:  Clean_Data/combine_tracking.parquet, players_master.parquet (01), combine_capacity.parquet (02)
 # Outputs: Clean_Data/courses.parquet (waypoints + touch flags per drill), Clean_Data/ghost_baseline.parquet (player x drill)
 # Run:     Rscript Code/07_Ghost_Environment.R   (from the project root; or through Bash/03_Run_Pipeline.sh)
-#          DL drill courses (hoop, four-bag, run-and-club, pass rush) join in week 4 with the RL ghost
+#          DL drill courses (hoop, four-bag, run-and-club, pass rush) were de-scoped Nov 9: the calibrated ghost
+#          runs on the 3-cone (Blueprint 6.2d); their free-form paths need per-drill course logic with no official time to check
 
 # ---- Course specs (Blueprint 6.2d) ----
 # points per leg (start -> touch 1 -> touch 2 -> finish); the shuttle's legs and the 3-cone's first two are straight lines
@@ -12,7 +13,7 @@ TOUCH_MAX_SPEED <- 1.5   # yd/s; a touch is a speed minimum below this (the runn
 LEVER_STEP <- 0.05       # sensitivities: time saved by +5% in one capacity
 # Drills whose ghost bounds human times. On the shuttle the ghost is slower than the official time for most players
 # (Oct 27: median 4.79 vs 4.45 s; runners do stop at the touches, ~0.3 yd/s), so sprint-derived A0 and Dmax understate
-# stop-start ability over 4-7 yd legs; its ghost_gap is not used until the week-4 calibration resolves this
+# stop-start ability over 4-7 yd legs; its ghost_gap stays unused until a short-leg calibration resolves this
 CALIBRATED_DRILLS <- "THREE_CONE_DRILL"
 
 # ---- Course extraction ----

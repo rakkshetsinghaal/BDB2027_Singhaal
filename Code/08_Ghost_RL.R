@@ -1,32 +1,46 @@
-# 08_Ghost_RL.R — capacity-conditioned PPO ghost in R torch: a line-for-line port of the validated Python reference (Appendix F)
-# Inputs:  THREE_CONE_WP from Code/Helpers/02_Ghost_Baseline.R (the reference course); week 4 adds the 07 courses and calibration
-# Outputs: time mode: console learning curve and timing; policy weights as plain matrices in
-#          Clean_Data/Models/ghost_rl_3cone_seed<seed>_time.rds (provisional: not committed until calibrated)
-# Run:     Quest (libtorch needs glibc >= 2.29, so inside the container from Bash/01_Setup_Environment.sh torch-container):
-#            module load singularityce/4.3.1-gcc-8.5.0
-#            singularity exec --bind /gpfs/projects --env R_LIBS_USER=$HOME/R/torch-container/4.5 \
-#              ~/containers/r-torch_4.5.1.sif Rscript --no-init-file Code/08_Ghost_RL.R time
-#          laptop: Rscript Code/08_Ghost_RL.R time   (from the project root; 2 torch threads, about 6-15 min)
+# 08_Ghost_RL.R — capacity-conditioned PPO ghost in R torch: a line-for-line port of the validated Python reference (Appendix F),
+# plus the calibrated version (Blueprint 6.2d): extracted 3-cone course, 0.05 s step, touch gates that force a real stop,
+# finish-line crossing interpolated inside the step, and the acceptance test against the deterministic baseline
+# Inputs:  THREE_CONE_WP from Code/Helpers/02_Ghost_Baseline.R (time mode); Clean_Data/courses.parquet and
+#          combine_capacity.parquet (train and calibrate modes)
+# Outputs: time: console learning curve, weights in Clean_Data/Models/ghost_rl_3cone_seed<seed>_time.rds (provisional) ·
+#          train <seed>: Clean_Data/Models/ghost_rl_3cone_seed<seed>.rds (weights as plain matrices + learning log) ·
+#          calibrate: Output/Models/ghost_rl_calibration_<date>.csv and the PASS/FAIL acceptance verdict
+# Run:     Quest (libtorch needs glibc >= 2.29, so inside the container from Bash/01_Setup_Environment.sh torch-container),
+#          through Bash/05_Ghost_RL_Local.sh; on the laptop: Rscript Code/08_Ghost_RL.R time | train <seed> | calibrate
+#          (2 torch threads; time ~40 min on Quest, each train seed ~1-2 h)
 
 # ---- Reference settings (Appendix F, ppo_reference.py) ----
 RL_LO <- c(8.5, 6.0, 4.0, 4.5); RL_HI <- c(12.5, 10.0, 9.0, 8.0)   # capacity sampling range: S0, A0 (yd/s, yd/s^2), Dmax, Lmax
-RL_DT <- 0.1; RL_TMAX <- 150L                                        # step (s) and steps per episode (15 s); week 4 moves to 0.05 s
+RL_DT <- 0.1; RL_TMAX <- 150L                                        # reference step (s) and steps per episode (15 s)
+CAL_DT <- 0.05; CAL_TMAX <- 300L                                     # calibrated step (Blueprint 6.2d) and the same 15 s horizon
+TOUCH_RAD <- 0.25; TOUCH_SPEED <- 1.0                                # a touch counts only within 0.25 yd at under 1 yd/s
 PPO <- list(n_env = 512L, n_steps = 64L, gamma = 0.99, lambda = 0.95, epochs = 4L, minibatch = 4096L, clip = 0.2,
             lr = 3e-4, vf_coef = 0.5, ent_coef = 5e-4, max_grad_norm = 0.5)
 REF_SECONDS <- 331; REF_UPDATES <- 788L                              # reference: 788 updates in 331 s on 2 CPU threads
 
 # ---- Course ----
-# Returns the course tensors: waypoints after the start and the hit radius of each (touches 0.30 yd, finish 0.60 yd, else 0.40)
-rl_course <- function(wp = THREE_CONE_WP[-1, ]) {
+# Returns the course tensors: waypoints after the start, the hit radius of each (touches 0.30 yd, finish 0.60 yd, else
+# 0.40) and which are touch gates (none in the uncalibrated reference course)
+rl_course <- function(wp = THREE_CONE_WP[-1, ], touch = integer(0)) {
   rad <- rep(0.40, nrow(wp)); rad[1:2] <- 0.30; rad[nrow(wp)] <- 0.60
-  list(WP = torch_tensor(wp), RAD = torch_tensor(rad), NW = nrow(wp))
+  rad[touch] <- TOUCH_RAD
+  tf <- rep(FALSE, nrow(wp)); tf[touch] <- TRUE
+  list(WP = torch_tensor(wp), RAD = torch_tensor(rad), TOUCH = torch_tensor(tf), NW = nrow(wp))
+}
+
+# Returns the calibrated-course tensors from the stage-07 extracted 3-cone (start row dropped, its touch rows as gates)
+rl_course_extracted <- function(courses) {
+  cw <- courses[drill_name == "THREE_CONE_DRILL"]
+  rl_course(as.matrix(cw[-1, .(x, y)]), touch = which(cw$touch[-1]))
 }
 
 # ---- Environment: n parallel point-mass runners, state tensors held in an R environment ----
 # Returns a new environment of n runners at the start, each with a capacity drawn uniformly in [RL_LO, RL_HI]
-rl_env <- function(n, course) {
+rl_env <- function(n, course, dt = RL_DT, tmax = RL_TMAX) {
   e <- new.env()
-  e$n <- n; e$course <- course; e$LO <- torch_tensor(RL_LO); e$HI <- torch_tensor(RL_HI)
+  e$n <- n; e$course <- course; e$dt <- dt; e$tmax <- tmax
+  e$LO <- torch_tensor(RL_LO); e$HI <- torch_tensor(RL_HI)
   e$pos <- torch_zeros(n, 2); e$vel <- torch_zeros(n, 2); e$t <- torch_zeros(n)
   e$k <- torch_zeros(n, dtype = torch_long())   # waypoints already hit (a count from 0, as in the reference)
   e$cap <- rl_sample_cap(e, n); e$prevd <- rl_dist(e)
@@ -58,8 +72,10 @@ rl_obs <- function(e) {
                  (e$cap - e$LO) / (e$HI - e$LO) * 2 - 1), dim = 2)
 }
 
-# Returns list(r, done, ok) after one 0.1 s step. The commanded acceleration is split into tangential and lateral parts:
-# propulsion <= A0 (1 - v / S0), braking <= Dmax, lateral <= Lmax, speed <= S0; from a standstill the command is capped at A0
+# Returns list(r, done, ok) after one step of e$dt seconds. The commanded acceleration is split into tangential and
+# lateral parts: propulsion <= A0 (1 - v / S0), braking <= Dmax, lateral <= Lmax, speed <= S0; from a standstill the
+# command is capped at A0. A touch gate counts as hit only below TOUCH_SPEED (a real stop and turn, Blueprint 6.2d),
+# and the finish-line crossing is interpolated inside the step so small capacity changes show up in the time
 rl_step <- function(e, a) {
   S0 <- e$cap[, 1]; A0 <- e$cap[, 2]; Dm <- e$cap[, 3]; Lm <- e$cap[, 4]
   acmd <- a$clamp(-1, 1) * 10; sp <- e$vel$norm(dim = 2); mv <- (sp > 0.3)$unsqueeze(2)
@@ -69,14 +85,19 @@ rl_step <- function(e, a) {
   ann <- an$norm(dim = 2); an <- an * torch_where(ann > Lm, Lm / ann$clamp(min = 1e-6), torch_ones_like(ann))$unsqueeze(2)
   am <- acmd$norm(dim = 2); free <- acmd * torch_where(am > A0, A0 / am$clamp(min = 1e-6), torch_ones_like(am))$unsqueeze(2)
   ae <- torch_where(mv, at$unsqueeze(2) * vh + an, free)
-  e$vel <- e$vel + ae * RL_DT; sp2 <- e$vel$norm(dim = 2)
+  e$vel <- e$vel + ae * e$dt; sp2 <- e$vel$norm(dim = 2)
   e$vel <- e$vel * torch_where(sp2 > S0, S0 / sp2$clamp(min = 1e-6), torch_ones_like(sp2))$unsqueeze(2)
-  e$pos <- e$pos + e$vel * RL_DT; e$t <- e$t + RL_DT
+  e$pos <- e$pos + e$vel * e$dt; e$t <- e$t + e$dt
   # reward: -time, + progress toward the current waypoint, + 0.5 per waypoint hit, + 5 on finishing
-  d <- rl_dist(e); r <- -RL_DT + (e$prevd - d); hit <- d < e$course$RAD[rl_wp_idx(e)]
+  idx <- rl_wp_idx(e)
+  d <- rl_dist(e); r <- -e$dt + (e$prevd - d)
+  hit <- (d < e$course$RAD[idx]) & (e$vel$norm(dim = 2) < TOUCH_SPEED | !e$course$TOUCH[idx])
   r <- r + 0.5 * hit$to(dtype = torch_float()); e$k <- e$k + hit$to(dtype = torch_long())
   ok <- e$k >= e$course$NW; r <- r + 5 * ok$to(dtype = torch_float())
-  done <- ok | (e$t >= RL_TMAX * RL_DT - 1e-6); e$prevd <- rl_dist(e)
+  # just finished: pull the crossing time back inside the step by the fraction of the gap covered before the radius
+  frac <- ((e$prevd - e$course$RAD[idx]) / (e$prevd - d)$clamp(min = 1e-6))$clamp(0, 1)
+  e$t <- e$t - torch_where(ok & hit, (1 - frac) * e$dt, torch_zeros_like(e$t))
+  done <- ok | (e$t >= e$tmax * e$dt - 1e-6); e$prevd <- rl_dist(e)
   list(r = r, done = done, ok = ok)
 }
 
@@ -96,10 +117,11 @@ rl_actor_critic <- function(od = 12L) {
 # ---- PPO training ----
 # Returns list(ac, log, seconds, updates): trains until max_updates or max_minutes, logging every log_every updates the
 # completion rate and mean completion time of the episodes that ended since the previous log line
-rl_train <- function(course, seed = 1L, max_updates = 800L, max_minutes = 45, log_every = 25L) {
+rl_train <- function(course, seed = 1L, max_updates = 800L, max_minutes = 45, log_every = 25L,
+                     dt = RL_DT, tmax = RL_TMAX) {
   torch_manual_seed(seed); set.seed(seed)
   N <- PPO$n_env; Tn <- PPO$n_steps
-  env <- rl_env(N, course); ac <- rl_actor_critic(); opt <- optim_adam(ac$parameters, lr = PPO$lr)
+  env <- rl_env(N, course, dt, tmax); ac <- rl_actor_critic(); opt <- optim_adam(ac$parameters, lr = PPO$lr)
   t0 <- Sys.time(); log <- list(); n_ep <- 0; n_ok <- 0; t_ok <- 0
   for (u in seq_len(max_updates)) {
     O <- A <- LP <- R <- D <- V <- vector("list", Tn)
@@ -152,13 +174,20 @@ rl_train <- function(course, seed = 1L, max_updates = 800L, max_minutes = 45, lo
 
 # ---- Evaluation ----
 # Returns the deterministic ghost time (policy mean, no exploration noise) for one capacity vector, or NA if it does not finish
-rl_ghost <- function(ac, course, cap) {
-  e <- rl_env(1L, course); rl_reset(e, 1L, torch_tensor(matrix(cap, 1)))
-  for (s in seq_len(RL_TMAX)) {
+rl_ghost <- function(ac, course, cap, dt = RL_DT, tmax = RL_TMAX) {
+  e <- rl_env(1L, course, dt, tmax); rl_reset(e, 1L, torch_tensor(matrix(cap, 1)))
+  for (s in seq_len(tmax)) {
     st <- rl_step(e, with_no_grad(ac$pi(rl_obs(e))))
     if (as.logical(as_array(st$done))) return(if (as.logical(as_array(st$ok))) as.numeric(as_array(e$t)) else NA_real_)
   }
   NA_real_
+}
+
+# Returns an actor-critic with the given saved weights loaded (plain arrays from rl_weights())
+rl_from_weights <- function(w) {
+  ac <- rl_actor_critic()
+  ac$load_state_dict(lapply(w, torch_tensor))
+  ac
 }
 
 # Returns the policy parameters as plain numeric arrays, so later stages can run the network as a base-R forward pass
@@ -187,5 +216,57 @@ if (sys.nframe() == 0L) {
     dir.create("Clean_Data/Models", showWarnings = FALSE, recursive = TRUE)
     saveRDS(list(weights = rl_weights(fit$ac), log = fit$log, seed = 1L, course = "THREE_CONE_WP"),
             "Clean_Data/Models/ghost_rl_3cone_seed1_time.rds")
+  }
+  if (identical(mode, "train")) {
+    # calibrated training on the extracted 3-cone course: touch gates, 0.05 s step (Blueprint 6.2d)
+    suppressPackageStartupMessages({ library(data.table); library(arrow) })
+    source("Code/Helpers/03_Io_Functions.R")
+    seed <- as.integer(commandArgs(trailingOnly = TRUE)[2])
+    course <- rl_course_extracted(read_clean("courses"))
+    cat(sprintf("08 train: extracted 3-cone, %d waypoints (%d touch gates), dt %.2f s, seed %d\n",
+                course$NW, as.integer(sum(as_array(course$TOUCH))), CAL_DT, seed))
+    fit <- rl_train(course, seed = seed, max_updates = 1200L, max_minutes = 110, dt = CAL_DT, tmax = CAL_TMAX)
+    saveRDS(list(weights = rl_weights(fit$ac), log = fit$log, seed = seed, course = "courses.parquet THREE_CONE_DRILL",
+                 dt = CAL_DT), sprintf("Clean_Data/Models/ghost_rl_3cone_seed%d.rds", seed))
+    cat(sprintf("  seed %d: %d updates in %.1f min; final completion %.3f, mean completion %.2f s\n", seed,
+                fit$updates, fit$seconds / 60, tail(fit$log$completion, 1), tail(fit$log$mean_time, 1)))
+  }
+  if (identical(mode, "calibrate")) {
+    # acceptance test (Blueprint 6.2d): best-of-seeds RL time vs the deterministic baseline on the same course for
+    # 20 random capacity vectors (within 0.1 s), and monotone in every capacity; FAIL keeps the baseline as the
+    # metric source (Blueprint Section 11, pre-agreed)
+    suppressPackageStartupMessages({ library(data.table); library(arrow) })
+    source("Code/Helpers/03_Io_Functions.R")
+    courses <- read_clean("courses")
+    course <- rl_course_extracted(courses)
+    cw <- courses[drill_name == "THREE_CONE_DRILL"]
+    cc <- densify_course(as.matrix(cw[, .(x, y)]), which(cw$touch))
+    seeds <- list.files("Clean_Data/Models", pattern = "^ghost_rl_3cone_seed\\d+\\.rds$", full.names = TRUE)
+    acs <- lapply(seeds, function(f) rl_from_weights(readRDS(f)$weights))
+    cat(sprintf("08 calibrate: %d trained seeds\n", length(acs)))
+    set.seed(2027)
+    caps <- matrix(RL_LO, 20, 4, byrow = TRUE) + matrix(runif(80), 20) * matrix(RL_HI - RL_LO, 20, 4, byrow = TRUE)
+    best_rl <- function(cap) {
+      t <- vapply(acs, function(ac) rl_ghost(ac, course, cap, dt = CAL_DT, tmax = CAL_TMAX), 1)
+      if (all(is.na(t))) NA_real_ else min(t, na.rm = TRUE)
+    }
+    res <- data.table(t(apply(caps, 1, function(cp) c(S0 = cp[1], A0 = cp[2], Dmax = cp[3], Lmax = cp[4],
+                                                      rl = best_rl(cp),
+                                                      base = min_time_profile(cc, cp[1], cp[2], cp[3], cp[4])$time))))
+    res[, diff := rl - base]
+    mono <- rbindlist(lapply(1:5, function(k) {
+      cp <- caps[k, ]
+      data.table(cap = c("S0", "A0", "Dmax", "Lmax"),
+                 d = vapply(1:4, function(j) { up <- cp; up[j] <- up[j] * 1.05; best_rl(up) - best_rl(cp) }, 1))
+    }))
+    agree <- res[!is.na(rl), mean(abs(diff) <= 0.1)]
+    ok <- !anyNA(res$rl) && agree == 1 && mono[, all(d <= 0.05, na.rm = TRUE)]   # RL noise tolerance on monotonicity
+    dir.create("Output/Models", showWarnings = FALSE, recursive = TRUE)
+    fwrite(res[, lapply(.SD, round, 3)], sprintf("Output/Models/ghost_rl_calibration_%s.csv", Sys.Date()))
+    print(res[, .(completed = sum(!is.na(rl)), mean_rl = round(mean(rl, na.rm = TRUE), 2),
+                  mean_base = round(mean(base), 2), mean_diff = round(mean(diff, na.rm = TRUE), 2),
+                  max_abs_diff = round(max(abs(diff), na.rm = TRUE), 2), within_0.1s = round(agree, 2))])
+    cat(sprintf("Acceptance (within 0.1 s of the baseline for all 20, monotone): %s\n",
+                if (isTRUE(ok)) "PASS" else "FAIL -> the deterministic baseline stays the metric source (Blueprint 11)"))
   }
 }

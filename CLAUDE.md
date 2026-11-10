@@ -66,8 +66,8 @@ Run both checks, report the results to the user, and push only after they are cl
 - Paths use the folder layout above, relative to the project root; no hard-coded keys.
 - Changed code runs. If `Code/Helpers/` or anything `00_Validate_Core.R` touches changed, run `Rscript Code/00_Validate_Core.R` and confirm the Section 4 reference values still match.
 
-**2. Timeline check** (`Document/Project_Blueprint.md`: gates in Section 3.6, weekly plan in 10.1, status tracker in 10.2)
-- Compare today's date with the week plan and the tracker. Name the current week, the next milestone and its due date, and the next gate with days remaining.
+**2. Timeline check** (`Document/Project_Blueprint.md`: gates in Section 3.6, milestone plan in 10.1, status tracker in 10.2)
+- Compare today's date with the tracker. Name the next milestone and its due date, and the next gate with days remaining.
 - Update the tracker: the Status of each milestone touched (Not started · In progress · Done · Late · Re-planned), a dated note on what was done and what is left, and the **Last updated** line (date, schedule status, next milestone, next gate, days to the Jan 4 submit target).
 - Mark any milestone whose target date has passed as **Late** and tell the user how far behind it is. Propose a catch-up or re-scope (blueprint Section 11 contingencies, and the minimum viable submission by Dec 6), but change target dates or gates only after the user agrees, and record the original date in Notes.
 - Write a commit message that matches the tracker update.
@@ -77,8 +77,8 @@ The blueprint is tracked in `Document/`, so commit the tracker update together w
 ## Where to run: local first
 
 - Run everything **locally** (laptop, or an interactive Quest session), using several local cores where it helps (`crew` local workers, `parallel::mclapply`).
-- Use **Slurm only** when a job would take **more than 4 hours** (or days) locally. Before choosing Slurm, time a small slice and scale up; write that estimate and the reason in the Bash script's header. The one planned Slurm job is SBC (`Bash/04_SBC_Array.sh`); see blueprint Section 8.1 and 8.4.
-- Never propose a Slurm job for something that fits in under 4 hours locally (bootstraps, RL ghost training, main model fits, the training twin and the pipeline all run locally).
+- Use **Slurm** when a job would take **more than 4 hours** (or days) locally, **or** when the login node's per-user caps block it (measured Nov 9, 2026: **4 CPU cores and 6 GB**; parallel CmdStan compiles get OOM-killed). Before choosing Slurm, time a small slice and scale up; write that estimate and the reason in the Bash script's header. Current Slurm jobs: SBC (`Bash/06_SBC_Slurm.sh`) and the RL ghost seeds (`Bash/07_Ghost_RL_Slurm.sh`) — each one `short`-partition node job, never a large array (p32731 fair-share is drained by the owner's own arrays).
+- Never propose a Slurm job for something that fits in under 4 hours locally within the caps (bootstraps, single model fits, the training twin and the pipeline all run locally); run at most one heavy local job at a time.
 - Quest login nodes are shared: keep work there light and short; run longer local jobs on the laptop or a Quest Analytics Node session.
 
 ## Environment

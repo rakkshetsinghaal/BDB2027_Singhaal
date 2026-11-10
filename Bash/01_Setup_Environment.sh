@@ -43,7 +43,7 @@ if (file.exists("renv.lock")) renv::restore(prompt = FALSE)
 pkgs <- c("data.table", "arrow", "duckdb", "readxl", "dplyr", "tidyr", "stringr", "ggplot2", "patchwork",
           "nflreadr", "cfbfastR", "lme4", "mgcv", "boot", "xgboost", "brms", "posterior", "bayesplot",
           "targets", "tarchetypes", "crew", "qs2", "torch", "here", "glue", "fs", "quarto", "visNetwork")
-# Left out until the figures (week 7): nflplotR needs magick (ImageMagick) and gganimate needs sf (GDAL, udunits) via
+# Left out until the figures stage: nflplotR needs magick (ImageMagick) and gganimate needs sf (GDAL, udunits) via
 # transformr; their binaries link system libraries Quest lacks. Render those on the laptop or with Quest's modules then
 # Posit's RHEL 8 binaries of these link system libraries Quest lacks (fs: libuv.so.1), so build them from source
 SOURCE_PKGS <- c("fs", "igraph")                     # igraph (needed by targets): binary wants libglpk

@@ -1,0 +1,25 @@
+family,test,n,estimate,lo95,hi95,p,p_bh
+"H1 (pre-registered, G1)",primary P1 raw,31,0.358,0.033,0.638,0.028,
+"H1 (pre-registered, G1)",primary P1 burst_oe,31,0.244,-0.117,0.545,0.086,
+"H1 (pre-registered, G1)",secondary H1 gap raw,31,0.354,0.039,0.616,0.026,0.026
+"H1 (pre-registered, G1)",secondary H1 gap burst_oe,31,0.366,0.065,0.623,0.022,0.026
+H2/H4 + robustness,P2 drill_expl -> pressure rate,82,0.246,0.033,0.449,0.012,
+H2/H4 + robustness,robustness: P2 with PFR pressures,82,0.137,-0.077,0.356,0.114,
+H2/H4 + robustness,"H1 secondary: week scale, DL weeks 1-8 -> 11-18",46,0.354,0.114,0.58,0.008,0.025
+H2/H4 + robustness,"H4 tech_gap -> growth, pooled (one-sided, < 0)",53,-0.26,-0.51,0.027,0.031,
+H2/H4 + robustness,"H4 tech_gap -> growth, DL only (exploratory)",14,-0.321,-0.783,0.415,0.137,
+H2/H4 + robustness,P1 with burst_cell adjustment,31,0.25,-0.087,0.542,0.09,
+H2/H4 + robustness,P1 influence: without 2 lowest-snap players,29,0.431,0.087,0.692,0.009,
+H2/H4 + robustness,P1 Pearson (two-sided read: see p_two),31,0.46,,,,
+H2/H4 + robustness,P2 LOCO R2: controls only,82,0.018,,,,
+H2/H4 + robustness,P2 LOCO R2: with drill_expl,82,0.075,,,,
+H2/H4 + robustness,"P2 mediation indirect (a*b, rate per SD)",82,0.001,-0.001,0.004,,
+H2/H4 + robustness,P2 mediation direct (rate per SD),82,0.005,-0.002,0.015,,
+H3 (G2),H3/G2: P(motor_z > 0) >= 0.90,177,0.951,,,,
+P3 live 2026,snap share pre_freeze pooled,241,0.626,,,0,
+P3 live 2026,DL pressures per game pre_freeze pooled,51,0.433,,,0.001,
+P3 live 2026,snap share pre_freeze 2024,117,0.67,,,0,
+P3 live 2026,DL pressures per game pre_freeze 2024,21,0.667,,,0,
+P3 live 2026,snap share pre_freeze 2025,124,0.573,,,0,
+P3 live 2026,DL pressures per game pre_freeze 2025,30,0.334,,,0.036,
+SBC,coverage of 95% interval (100 panels),100,0.99,,,,

@@ -1,12 +1,15 @@
-# _targets.R — the pipeline as a dependency graph (stages 01–07 so far; later stages join in their own weeks)
+# _targets.R — the data pipeline as a dependency graph: stages 01–07 and the 10/11 data tables (mind, TDI).
+# The model and simulation stages run standalone in this order, each writing dated outputs the next one reads:
+#   09 h1 | p2 | growth -> Bash/06_SBC_Slurm.sh -> 09 sbc_summary -> 10 role -> 12 -> 13 freeze (commit!) -> 13 score -> 14
+#   08 (RL ghost) runs through Bash/07_Ghost_RL_Slurm.sh and only feeds the narrative unless its acceptance test passes.
 # Inputs:  Raw_Data/NFL_Data/*.csv (tracked as files, so a changed CSV re-runs everything downstream of it); the newest
 #          dated external files from Code/05_External_Data.R, which runs on its own because it needs internet
 # Outputs: Clean_Data/*.parquet (feature store) and the targets store in Clean_Data/Targets_Store
 # Run:     targets::tar_make() from the project root (or Bash/03_Run_Pipeline.sh); graph: targets::tar_visnetwork()
-# Runs locally on crew local workers. Jobs over 4 h locally are separate Slurm scripts in Bash/ (Blueprint 8.1).
+# Runs locally on crew local workers. Jobs the local caps cannot carry go to Slurm scripts in Bash/ (Blueprint 8.1).
 library(targets)
 tar_source("Code/Helpers")             # validated functions (Blueprint 7.4) and I/O helpers, in their numbered order
-tar_source(list.files("Code", pattern = "^(0[1-9]|1[0-3])_.*\\.R$", full.names = TRUE))   # stage functions only:
+tar_source(list.files("Code", pattern = "^(0[1-9]|1[0-4])_.*\\.R$", full.names = TRUE))   # stage functions only:
                                        # each stage's run code sits under if (sys.nframe() == 0L), so sourcing does not run it
 
 tar_option_set(packages = c("data.table", "arrow", "xgboost"), format = "qs", seed = 2027,
@@ -51,9 +54,27 @@ list(
   tar_target(player_tables_check, report_checks(check_player_tables(player_tables, plays), "06_Player_Tables")),
   tar_target(player_tables_files, { player_tables_check; write_player_tables(player_tables) }, format = "file"),   # after the checks
 
-  # ---- 07 Ghost environment (3-cone and shuttle courses; DL drill courses in week 4) ----
+  # ---- 07 Ghost environment (3-cone and shuttle courses; the shuttle stays uncalibrated, Blueprint 6.2d) ----
   tar_target(ghost_env, build_ghost_environment(ct, players_master, capacity)),
   tar_target(ghost_env_check, report_checks(check_ghost_environment(ghost_env, capacity, ct), "07_Ghost_Environment")),
   tar_target(ghost_env_files, { ghost_env_check
-    c(write_clean(ghost_env$courses, "courses"), write_clean(ghost_env$ghost, "ghost_baseline")) }, format = "file")
+    c(write_clean(ghost_env$courses, "courses"), write_clean(ghost_env$ghost, "ghost_baseline")) }, format = "file"),
+
+  # ---- 11 Team Development Index (before 10: the role panel joins the TDI) ----
+  tar_target(draft_picks_file, latest_path("draft_picks"), format = "file", cue = tar_cue("always")),
+  tar_target(tdi_tables, build_tdi_tables(read_parquet_dt(draft_picks_file), read_parquet_dt(snap_counts_file),
+                                          read_parquet_dt(pfr_def_file), players_master, read_parquet_dt(xwalk_file))),
+  tar_target(tdi_check, report_checks(check_tdi(tdi_tables$tdi, tdi_tables$w, tdi_tables$ptdi, tdi_tables$press), "11_TDI_History")),
+  tar_target(tdi_files, { tdi_check
+    c(write_clean(tdi_tables$tdi, "tdi"), write_clean(tdi_tables$ptdi, "player_tdi")) }, format = "file"),
+
+  # ---- 10 Mind layer data (the H3 role model itself runs standalone: Code/10_Mind_Layer.R role) ----
+  tar_target(cfbd_stats_file, latest_path("cfbd_season_stats"), format = "file", cue = tar_cue("always")),
+  tar_target(cfbd_rec_file, latest_path("cfbd_recruiting"), format = "file", cue = tar_cue("always")),
+  tar_target(mind, build_mind_table(player_tables$player_career,
+                                    college_proxies(read_parquet_dt(xwalk_file), read_parquet_dt(cfbd_stats_file),
+                                                    read_parquet_dt(cfbd_rec_file)))),
+  tar_target(role_panel, build_role_panel(player_tables$player_season, player_tables$player_half, capacity,
+                                          players_master, tdi_tables$ptdi)),
+  tar_target(mind_files, c(write_clean(mind, "mind"), write_clean(role_panel, "role_panel")), format = "file")
 )

@@ -1,0 +1,5 @@
+program,players,dt_q50,press_q50,press_tot_q50,role_q50
+speed_first,114,0.069,0.057,0.331,
+power_first,114,0.084,0.075,0.436,
+agility_first,114,0.1,0.013,0.08,
+mind_first,114,,,,3.373

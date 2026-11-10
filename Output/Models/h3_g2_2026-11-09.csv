@@ -1,0 +1,2 @@
+test,n,p_motor_gt0,g2_pass,date
+H3/G2: P(motor_z > 0) >= 0.90,177,0.950625,TRUE,2026-11-09
