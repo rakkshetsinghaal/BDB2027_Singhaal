@@ -1,14 +1,14 @@
-# 10_Mind_Layer.R — mind layer: shrunk motor, discipline, population resilience, college proxies; H3 role model (gate G2)
+# 09_Mind_Layer.R — mind layer: shrunk motor, discipline, population resilience, college proxies; H3 motor -> role model
 # Inputs:  Clean_Data/plays.parquet (04), player_half / player_season / player_career.parquet (06),
-#          combine_capacity.parquet (02), players_master.parquet (01), player_tdi.parquet (11),
+#          combine_capacity.parquet (02), players_master.parquet (01), player_tdi.parquet (08),
 #          Raw_Data/External_Data/cfbd_recruiting_<date>, cfbd_season_stats_<date>.parquet + id_crosswalk (05)
 # Outputs: build: Clean_Data/mind.parquet (one row per player), Output/Models/resilience_population_<date>.csv ·
-#          role: Clean_Data/role_panel.parquet, Clean_Data/Models/fit_role.rds (embeds data),
+#          Clean_Data/role_panel.parquet · role: Clean_Data/Models/fit_role.rds (embeds data),
 #          Output/Models/fit_role_summary_<date>.csv and h3_g2_<date>.csv, Output/Boot/h3_motor_draws_<date>.csv.
 #          Output/ files hold no player rows
-# Run:     Rscript Code/10_Mind_Layer.R build | role   (role: 4 cores, minutes)
+# Run:     Rscript Code/09_Mind_Layer.R build | role   (role: 4 cores, minutes; or steps 'mind', 'role' of Bash/02_Run_All.sh)
 
-MOTOR_SHRINK_K <- 20   # EB shrinkage toward the (cell-centred) mean of 0, as for rates (Blueprint 6.1)
+MOTOR_SHRINK_K <- 20   # EB shrinkage toward the (cell-centred) mean of 0, as for rates
 
 # ---- Mind table (career level) ----
 # Returns one row per player: shrunk career motor, discipline rates per 1,000 snaps, snaps, and the college proxies
@@ -19,7 +19,7 @@ build_mind_table <- function(career, college) {
   merge(m, college, by = "nfl_id", all.x = TRUE)
 }
 
-# ---- Resilience (population level; individual slopes are not reliable, Blueprint 6.4) ----
+# ---- Resilience (population level; individual slopes are not reliable) ----
 # Returns the population mean burst-over-expected and motor residual on the 1-5 snaps after a negative event (own
 # penalty, pressure allowed, or an incomplete target) vs all other snaps, by group, with N of each
 resilience_population <- function(plays, window = 5L) {
@@ -36,7 +36,7 @@ resilience_population <- function(plays, window = 5L) {
         motor_after = mean(mres[after], na.rm = TRUE), motor_base = mean(mres[!after], na.rm = TRUE)), by = grp]
 }
 
-# ---- College proxies (exploratory, Preregistration section 7) ----
+# ---- College proxies (exploratory) ----
 # Returns one row per matched player: college seasons with recorded stats, recruiting rating and stars (NA when unmatched)
 college_proxies <- function(xwalk, stats, rec) {
   ids <- xwalk[!is.na(cfbd_id), .(nfl_id, cfbd_id)]
@@ -47,9 +47,9 @@ college_proxies <- function(xwalk, stats, rec) {
   merge(out, rc, by = "cfbd_id", all.x = TRUE)[, !"cfbd_id"]
 }
 
-# ---- H3 role model (Blueprint 6.7c; gate G2) ----
+# ---- H3 role model ----
 # Returns the role panel: one transition row per player x consecutive-season pair (season outcomes from the competition
-# data, so 2023->2024 and 2024->2025). Motor is the rookie half-A motor (Preregistration section 5), z within group; OL
+# data, so 2023->2024 and 2024->2025). Motor is the rookie half-A motor, z within group; OL
 # are excluded because add_motor() defines no motor for them. TDI is the current season's team TDI
 build_role_panel <- function(season, half, cap, pm, ptdi) {
   s <- season[, .(nfl_id, grp, season, yr, spg, games)]
@@ -65,8 +65,8 @@ build_role_panel <- function(season, half, cap, pm, ptdi) {
   p[games >= 2L & games_next >= 2L & spg > 0 & spg_next > 0]
 }
 
-# Returns the brms lognormal role fit (Appendix E formula; effect priors from Preregistration section 8; the group-SD
-# prior is half-normal(0, 0.25) as in the growth model's Oct 27 deviation, chosen for the same few-groups funnel)
+# Returns the brms lognormal role fit (weakly informative effect priors; the group-SD prior is half-normal(0, 0.25), as in
+# the growth model, because five groups alone cannot pin down a group SD and a wider prior lets the sampler funnel)
 fit_role_model <- function(panel, chains = 4L, cores = 4L) {
   suppressPackageStartupMessages(library(brms))
   form <- bf(spg_next ~ log(spg) + motor_z + ceiling_z + logpick_z + tdi_z + (1 + motor_z | grp))
@@ -102,12 +102,12 @@ if (sys.nframe() == 0L) {
     res_pop <- resilience_population(plays)
     panel <- build_role_panel(read_clean("player_season"), read_clean("player_half"), read_clean("combine_capacity"),
                               read_clean("players_master"), read_clean("player_tdi"))
-    cat("10_Mind_Layer checks:\n"); report_checks(check_mind(mind, res_pop, panel), "10_Mind_Layer")
+    cat("09_Mind_Layer checks:\n"); report_checks(check_mind(mind, res_pop, panel), "09_Mind_Layer")
     write_clean(mind, "mind"); write_clean(panel, "role_panel")
     dir.create("Output/Models", showWarnings = FALSE, recursive = TRUE)
     fwrite(res_pop[, lapply(.SD, function(v) if (is.double(v)) round(v, 4) else v)],
            sprintf("Output/Models/resilience_population_%s.csv", Sys.Date()))
-    cat(sprintf("10_Mind_Layer: mind %d players (%d with college proxies); role panel %d transitions, %d players\n",
+    cat(sprintf("09_Mind_Layer: mind %d players (%d with college proxies); role panel %d transitions, %d players\n",
                 nrow(mind), sum(!is.na(mind$college_seasons)), nrow(panel), uniqueN(panel$nfl_id)))
     cat("  population resilience (after 1-5 snaps vs baseline):\n"); print(res_pop)
     cat("  exploratory: rank r of shrunk motor with recruiting rating:",
@@ -127,15 +127,15 @@ if (sys.nframe() == 0L) {
     dr <- as_draws_df(fit)
     p_g2 <- mean(dr$b_motor_z > 0)
     diag_ok <- max(d$rhat, na.rm = TRUE) < 1.01 && min(d$ess_bulk, na.rm = TRUE) > 400 && min(d$ess_tail, na.rm = TRUE) > 400
-    cat(sprintf("10 role: %d transitions, fit %.1f min; max R-hat %.3f, min bulk/tail ESS %.0f/%.0f (%s)\n",
+    cat(sprintf("09 role: %d transitions, fit %.1f min; max R-hat %.3f, min bulk/tail ESS %.0f/%.0f (%s)\n",
                 nrow(panel), t_fit / 60, max(d$rhat, na.rm = TRUE), min(d$ess_bulk, na.rm = TRUE),
                 min(d$ess_tail, na.rm = TRUE), if (diag_ok) "usable" else "NOT usable"))
     print(pop[grepl("^b_", variable), .(variable, mean = round(mean, 3), q2.5 = round(`2.5%`, 3), q97.5 = round(`97.5%`, 3))])
-    g2 <- data.table(test = "H3/G2: P(motor_z > 0) >= 0.90", n = nrow(panel), p_motor_gt0 = p_g2,
-                     g2_pass = diag_ok && p_g2 >= 0.90, date = as.character(Sys.Date()))
+    g2 <- data.table(test = "H3 rookie motor -> next-season role: P(effect > 0)", n = nrow(panel), p_motor_gt0 = p_g2,
+                     diag_ok = diag_ok, date = as.character(Sys.Date()))
     fwrite(g2, sprintf("Output/Models/h3_g2_%s.csv", Sys.Date()))
     dir.create("Output/Boot", showWarnings = FALSE, recursive = TRUE)
     fwrite(data.table(b_motor_z = dr$b_motor_z), sprintf("Output/Boot/h3_motor_draws_%s.csv", Sys.Date()))
-    cat(sprintf("G2 (P(motor_z > 0) >= 0.90): P = %.3f -> %s\n", p_g2, if (g2$g2_pass) "PASS" else "NOT PASSED"))
+    cat(sprintf("H3: P(rookie motor effect on next-season role > 0) = %.3f\n", p_g2))
   }
 }

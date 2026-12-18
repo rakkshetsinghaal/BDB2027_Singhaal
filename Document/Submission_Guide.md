@@ -1,0 +1,65 @@
+# Submission guide — NFL Big Data Bowl 2027
+
+Deadline: **Wednesday, January 6, 2027, 11:59 PM UTC** (5:59 PM Chicago time). Target: submit by January 4.
+
+## What gets submitted
+
+The Kaggle competition takes one **Writeup** per entry. The Writeup must contain:
+
+1. Readable markdown text: no more than 2,000 words, fewer than 10 tables and figures. `Document/Writeup.md` has about 1,850 words, 8 figures and 1 table.
+2. Embedded visuals: the PNGs in `Output/Figures/`, uploaded to the Writeup.
+3. An attached **public Kaggle notebook**: `Output/Notebook/15_Kaggle_Notebook.ipynb`.
+4. A track: **Open Track**.
+
+`Document/Writeup.docx` is the formatted version (12 pt, 1.5 spacing, 0 pt before and after). Keep it for the record or for sponsor requests; the Writeup itself is entered as markdown on Kaggle.
+
+## Steps
+
+### 1. Make the code public (GitHub)
+
+- Push the final commit to `github.com/rakkshetsinghaal/BDB2027_Singhaal`, then set the repository to **Public**. The notebook clones it.
+- Add a licence. The rules require winners to release the code under an OSI-approved licence that allows commercial use (Section 2.5), so MIT is the simple choice: on GitHub, use "Add file → Create new file → LICENSE → Choose a license template → MIT".
+- Before making the repo public, check that nothing in it holds competition rows. `Raw_Data/`, `Clean_Data/` and `Log/` are git-ignored. `Output/` holds derived results only (figures, figure data twins, model summaries, bootstrap draws, predictions).
+
+### 2. Create the public Kaggle notebook
+
+1. On kaggle.com: Code → New Notebook → File → Import Notebook → upload `Output/Notebook/15_Kaggle_Notebook.ipynb`.
+2. Settings: Language **R**; Internet **On** (the notebook clones the GitHub repo and downloads nflverse tables).
+3. Add Data → Competitions → **NFL Big Data Bowl 2027**.
+4. Save Version → **Save & Run All (Commit)**. Expected run time: about 15-30 minutes on Kaggle CPU (14 minutes and 2.5 GB of memory on a 4-core test machine).
+5. After the run succeeds, set Sharing to **Public**.
+
+### 3. Create the Writeup
+
+1. Open the competition page, then Writeups (or "Submit") → New Writeup.
+2. Title: *Beyond the Current Level: Combine Tracking, Growth and Role in the NFL*. Subtitle: *NFL Big Data Bowl 2027 · Open Track*.
+3. Paste the text of `Document/Writeup.md`, from "## 1. Motivation" to the end.
+4. Upload the 8 figures from `Output/Figures/`. Each image line in the markdown points to a local file such as `../Output/Figures/f2_ghost_course.png`: replace each path with the uploaded image, keep the caption below it, and match the figure numbers:
+
+   | Writeup figure | File |
+   |---|---|
+   | Figure 1 | `f1_framework.png` |
+   | Figure 2 | `f2_ghost_course.png` |
+   | Figure 3 | `f3_engine_technique.png` |
+   | Figure 4 | `f4_h1_growth.png` |
+   | Figure 5 | `f5_growth_posteriors.png` |
+   | Figure 6 | `f6_motor.png` |
+   | Figure 7 | `f8_holdout_2026.png` |
+   | Figure 8 | `f7_development_card.png` |
+
+5. Attach the public notebook from step 2 (Writeup → Attachments → Notebook) and add the GitHub link.
+6. Select **Open Track**. Preview the Writeup: check that the table renders, all 8 figures appear, and the notebook link works.
+7. Submit. Kaggle allows up to 2 final submissions; one is enough.
+
+### 4. Last checks before the deadline
+
+- [ ] The repo is public, has a LICENSE file, and its README runs end to end (`Bash/01_Setup_Environment.sh`, `Bash/02_Run_All.sh`).
+- [ ] The Kaggle notebook is public, ran without errors, and is attached to the Writeup.
+- [ ] Writeup: ≤ 2,000 words, 8 figures + 1 table (< 10), Open Track selected.
+- [ ] The Writeup's numbers match `Output/Models/results_summary_<date>.csv` and `Output/Predictions/validation_2026_<date>.csv`.
+- [ ] Optional: re-run `bash Bash/02_Run_All.sh score figures` after more 2026 games, then update the holdout numbers and Figure 7. Weeks 16–18 finish on Jan 3, 2027, just before the target date.
+- [ ] Submit by Jan 4. The hard deadline is Jan 6, 11:59 PM UTC.
+
+## If you win
+
+The sponsor may ask for: the code under an open licence (step 1), a description detailed enough to reproduce the results (the README and the write-up's Methods section), a list of the software and resources used (README "Software"; about 4.3 hours on 16 cores), and a recorded call. Prize documents need tax forms (W-9 for US residents).

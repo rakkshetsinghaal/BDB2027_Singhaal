@@ -1,9 +1,9 @@
 # 02_Combine_Features.R — per-player capacity envelope (S0, A0, tau, v40, Dmax, Lmax), drill explosiveness, technique gap
 # Inputs:  Clean_Data/combine_tracking.parquet, Clean_Data/players_master.parquet (from 01)
 # Outputs: Clean_Data/combine_capacity.parquet
-# Run:     Rscript Code/02_Combine_Features.R   (from the project root; or through Bash/03_Run_Pipeline.sh)
+# Run:     Rscript Code/02_Combine_Features.R   (from the project root; or step 'combine' of Bash/02_Run_All.sh)
 
-# ---- Drill sets (Blueprint 6.2a) ----
+# ---- Drill sets ----
 BRAKE_DRILLS <- c("SHORT_SHUTTLE", "THREE_CONE_DRILL")   # the two timed agility tests: full stops and reversals
 CURVE_DRILLS <- c("THREE_CONE_DRILL", "RUN_THE_HOOP_DRILL")   # drills built around running a curve at speed
 MIN_TURN_SPEED <- 2                                   # yd/s; below this, frame-to-frame heading is mostly noise
@@ -79,7 +79,7 @@ if (sys.nframe() == 0L) {
               cor(chk$Lmax, chk$three_cone, use = "complete")))
   g <- ghost_check(cap, ct)
   cat(sprintf("  median capacity: S0 %.2f yd/s, A0 %.2f, Dmax %.2f, Lmax %.2f yd/s^2\n", g$median$S0, g$median$A0, g$median$Dmax, g$median$Lmax))
-  cat(sprintf("  ghost 3-cone at median capacity: %.2f s (Blueprint 4.2: 6.84 s); +10%% saves %s\n", g$time,
+  cat(sprintf("  ghost 3-cone at median capacity: %.2f s (expect 6.84 s); +10%% saves %s\n", g$time,
               paste(sprintf("%s %.2f s", names(g$saved_by_10pct), g$saved_by_10pct), collapse = ", ")),
       "(expect Lmax 0.11 > A0 0.10 > Dmax 0.09 > S0 0.02)\n")
 }

@@ -1,11 +1,11 @@
 # 07_Ghost_Environment.R — median human course per agility drill, deterministic ghost per player, ghost gap and lever sensitivities
 # Inputs:  Clean_Data/combine_tracking.parquet, players_master.parquet (01), combine_capacity.parquet (02)
 # Outputs: Clean_Data/courses.parquet (waypoints + touch flags per drill), Clean_Data/ghost_baseline.parquet (player x drill)
-# Run:     Rscript Code/07_Ghost_Environment.R   (from the project root; or through Bash/03_Run_Pipeline.sh)
-#          DL drill courses (hoop, four-bag, run-and-club, pass rush) were de-scoped Nov 9: the calibrated ghost
-#          runs on the 3-cone (Blueprint 6.2d); their free-form paths need per-drill course logic with no official time to check
+# Run:     Rscript Code/07_Ghost_Environment.R   (from the project root; or step 'ghost' of Bash/02_Run_All.sh)
+#          DL position-drill courses (hoop, four-bag, run-and-club, pass rush) are left out: the calibrated ghost
+#          runs on the 3-cone; their free-form paths need per-drill course logic with no official time to check
 
-# ---- Course specs (Blueprint 6.2d) ----
+# ---- Course specs ----
 # points per leg (start -> touch 1 -> touch 2 -> finish); the shuttle's legs and the 3-cone's first two are straight lines
 COURSE_LEGS <- list(THREE_CONE_DRILL = c(2L, 2L, 17L), SHORT_SHUTTLE = c(5L, 5L, 5L))
 OFFICIAL_TIME <- c(THREE_CONE_DRILL = "three_cone", SHORT_SHUTTLE = "short_shuttle")

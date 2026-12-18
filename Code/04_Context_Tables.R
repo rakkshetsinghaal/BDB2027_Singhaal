@@ -1,7 +1,7 @@
 # 04_Context_Tables.R — one row per player-play: context, snap definitions, kinematics, motor residual, own penalties, burst over expected
 # Inputs:  Clean_Data/player_play.parquet (01), Clean_Data/game_kinematics_<season>.parquet (03), Clean_Data/combine_capacity.parquet (02)
 # Outputs: Clean_Data/plays.parquet
-# Run:     Rscript Code/04_Context_Tables.R   (from the project root; or through Bash/03_Run_Pipeline.sh)
+# Run:     Rscript Code/04_Context_Tables.R   (from the project root; or step 'context' of Bash/02_Run_All.sh)
 suppressPackageStartupMessages(library(xgboost))
 
 # ---- Snap definitions (trap 11) ----
@@ -25,7 +25,7 @@ add_burst_cell <- function(pp) {
   pp
 }
 
-# ---- Burst context: expected-burst model (Blueprint Appendix E) ----
+# ---- Burst context: expected-burst model ----
 # Returns pp with burst_oe = burst minus an out-of-fold gradient-boosted prediction from situation only, fitted per group;
 # folds are by player, so no player is predicted by a model that saw him
 add_burst_oe <- function(pp, folds = 5L, nthread = 4L) {
@@ -59,7 +59,7 @@ build_play_table <- function(pplay, kin, capacity) {
   pp <- merge(pplay, kin[, !"season"], by = KEYS, all.x = TRUE)
   pp[, has_track := !is.na(smax) | !is.na(burst) | !is.na(peak2)]
   pp <- merge(pp, capacity[, .(nfl_id, v40)], by = "nfl_id", all.x = TRUE)
-  # motor cells are centred within season type so REG values match the validated pilot (preseason is read separately)
+  # motor cells are centred within season type so REG values match 00_Validate_Core (preseason is read separately)
   pp <- rbindlist(lapply(split(pp, by = "season_type"), add_motor), use.names = TRUE)
   pen <- parse_own_penalties(pp$play_description, pp$display_name)
   pp[, c("pen_pre", "pen_tech", "pen_emo") := as.data.table(pen)]

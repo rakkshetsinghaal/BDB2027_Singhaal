@@ -2,14 +2,13 @@
 # Inputs:  internet (nflreadr; EDP xlsx; CFBD API with CFBD_API_KEY in ~/.Renviron); Clean_Data/players_master.parquet (01)
 # Outputs: Raw_Data/External_Data/<source>_<date>.parquet and edp_<date>.xlsx (as downloaded, never modified);
 #          Clean_Data/id_crosswalk_<date>.parquet (nfl_id -> gsis_id, pfr_id, cfbd_id) and college_match_review_<date>.parquet
-#          (non-exact college matches); hand decisions on that review go in Clean_Data/college_match_decisions.csv
-#          (columns nfl_id, cfbd_id; cfbd_id empty = no candidate is the player) and are applied on the next run
-# Run:     Rscript Code/05_External_Data.R [refresh]   (needs internet: Quest login node or laptop. Sources already pulled
+#          (non-exact college matches, for hand review; the decisions are HAND_REJECTED below)
+# Run:     Rscript Code/05_External_Data.R [refresh]   (needs internet; step 'external' of Bash/02_Run_All.sh. Sources already pulled
 #          are reused unless 'refresh' is given; the crosswalk is rebuilt from the newest pulls on every run)
 suppressPackageStartupMessages(library(nflreadr))
 
 # ---- Pull plan ----
-# 2026 embargo (Document/Preregistration.md): no 2026-season data before the Nov 22 freeze; stage 13 pulls 2026 afterwards.
+# Holdout: no 2026-season data enters the models; stage 12 pulls the 2026 season only to score the 2026 predictions.
 # load_players() and the career columns of load_draft_picks() (to, games, w_av, car_av) are snapshots as of the download
 # date, so they already reflect 2026 games: use them for ids and draft slots only, never as outcomes. From 2025 the depth
 # charts are daily snapshots (column dt, no season) that run into the 2026 offseason: read only dt <= SEASON_END_2025.
@@ -32,6 +31,8 @@ CFBD_PULLS <- list(
   cfbd_recruiting   = list(f = function(y) cfbfastR::cfbd_recruiting_player(year = y), seasons = 2016:2022),
   cfbd_season_stats = list(f = function(y) cfbfastR::cfbd_stats_season_player(year = y), seasons = 2019:2024),
   cfbd_draft        = list(f = function(y) cfbfastR::cfbd_draft_picks(year = y), seasons = 2023:2025))
+# Hand review of the non-exact college matches (Oct 2026): for these players no CFBD candidate is the player
+HAND_REJECTED <- c(56248L, 56571L, 56581L, 57628L, 57863L, 58898L)
 EDP_URL <- "https://grindingthemocks.substack.com/api/v1/file/f462a372-f620-416d-ae4a-215cdab9a505.xlsx"
 
 # ---- Pulls ----
@@ -61,7 +62,7 @@ pull_edp <- function(stamp, refresh = FALSE) {
   path
 }
 
-# ---- NFL ID crosswalk (Blueprint 5.6) ----
+# ---- NFL ID crosswalk ----
 # Returns one row per competition player with gsis_id and pfr_id: nflverse players first, weekly rosters' gsis_it_id for
 # the rest (mostly undrafted players), then PFR ids of drafted players from the draft history
 build_nfl_ids <- function(pm, players, rosters, draft_picks) {
@@ -139,13 +140,13 @@ check_external <- function(raw, x, edp, pm) {
   seasons_max <- vapply(raw[setdiff(names(raw), "players")], max_season, 1L)
   dc_last <- max(as.Date(substr(raw$depth_charts$dt, 1, 10)), na.rm = TRUE)
   list(
-    "every season-level pull dated, none after 2025 (2026 embargo)" = !anyNA(seasons_max) && all(seasons_max <= LAST_SEASON),
+    "every season-level pull dated, none after 2025 (2026 is the holdout)" = !anyNA(seasons_max) && all(seasons_max <= LAST_SEASON),
     "2025 depth-chart snapshots end before the 2026 season (Aug 2026)" = dc_last < as.Date("2026-08-01"),
     "crosswalk: one row per competition player" = nrow(x) == nrow(pm) && !anyDuplicated(x$nfl_id),
     "crosswalk: gsis_id for >= 505 of 510 players" = sum(!is.na(x$gsis_id)) >= 505L,
     "crosswalk: gsis_id unique" = !anyDuplicated(na.omit(x$gsis_id)),
     "crosswalk: draft history agrees on gsis_id" = x[!is.na(dp_gsis) & !is.na(gsis_id), all(dp_gsis == gsis_id)],
-    "EDP: nfl_id covers >= 400 of 510 players (blueprint 413)" = uniqueN(intersect(edp$nfl_id, x$nfl_id)) >= 400L,
+    "EDP: nfl_id covers >= 400 of 510 players" = uniqueN(intersect(edp$nfl_id, x$nfl_id)) >= 400L,
     "CFBD: every drafted player matched on year + overall pick" = sum(x$cfbd_method %in% "draft_pick") == pm[!is.na(draft_overall_pick), .N],
     "CFBD: cfbd_id unique" = !anyDuplicated(na.omit(x$cfbd_id)))
 }
@@ -155,7 +156,8 @@ if (sys.nframe() == 0L) {
   source("Code/Helpers/01_Core_Functions.R"); source("Code/Helpers/03_Io_Functions.R")
   refresh <- "refresh" %in% commandArgs(trailingOnly = TRUE)
   stamp <- format(Sys.Date())
-  if (!nzchar(Sys.getenv("CFBD_API_KEY"))) stop("05_External_Data: CFBD_API_KEY is not set in ~/.Renviron", call. = FALSE)
+  if (!nzchar(Sys.getenv("CFBD_API_KEY")) && (refresh || anyNA(vapply(names(CFBD_PULLS), latest_path, ""))))
+    stop("05_External_Data: CFBD_API_KEY is not set in ~/.Renviron (free key: collegefootballdata.com)", call. = FALSE)
   pm <- read_clean("players_master")
 
   cat("05_External_Data pulls (data via nflverse, CC-BY 4.0; CollegeFootballData; Grinding the Mocks):\n")
@@ -167,14 +169,8 @@ if (sys.nframe() == 0L) {
   x <- build_nfl_ids(pm, raw$players, raw$rosters_weekly, raw$draft_picks)
   col <- match_college(pm, raw$cfbd_draft, raw$cfbd_season_stats, raw$cfbd_recruiting)
   x <- merge(x, col$ids, by = "nfl_id")
-  # hand-review decisions: one row per reviewed player, cfbd_id left empty when no candidate is the player
-  dec_path <- file.path(CLEAN_DIR, "college_match_decisions.csv")
-  if (file.exists(dec_path)) {
-    dec <- fread(dec_path, colClasses = c(nfl_id = "integer", cfbd_id = "character"))[, cfbd_id := fcoalesce(cfbd_id, "")]
-    x[dec[nzchar(cfbd_id)], on = "nfl_id", `:=`(cfbd_id = i.cfbd_id, cfbd_method = "hand_review")]
-    x[dec[!nzchar(cfbd_id)], on = "nfl_id", `:=`(cfbd_id = NA_character_, cfbd_method = "hand_rejected")]
-    col$review <- col$review[!nfl_id %in% dec$nfl_id]
-  }
+  x[nfl_id %in% HAND_REJECTED, `:=`(cfbd_id = NA_character_, cfbd_method = "hand_rejected")]
+  col$review <- col$review[!nfl_id %in% HAND_REJECTED]
   cat("05_External_Data checks:\n"); report_checks(check_external(raw, x, edp, pm), "05_External_Data")
   tab <- function(v) paste(names(table(v, useNA = "ifany")), table(v, useNA = "ifany"), collapse = " | ")
   cat("  gsis_id by source:", tab(x$id_source), "· pfr_id:", sum(!is.na(x$pfr_id)), "of", nrow(x), "\n")

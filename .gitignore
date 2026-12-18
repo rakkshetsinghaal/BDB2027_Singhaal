@@ -23,13 +23,13 @@
 !Output/**
 !Document/**
 
-# Project rules and the R environment (renv restores packages from the lock file)
+# Project rules, README and the R environment (renv restores packages from the lock file)
 !.gitignore
 !CLAUDE.md
 !renv.lock
 !.Rprofile
 !renv/settings.json
-!_targets.yaml
+!README.md
 
 # renv's package library and caches hold package .R files: never track them
 renv/library/

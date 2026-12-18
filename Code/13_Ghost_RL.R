@@ -1,19 +1,18 @@
-# 08_Ghost_RL.R — capacity-conditioned PPO ghost in R torch: a line-for-line port of the validated Python reference (Appendix F),
-# plus the calibrated version (Blueprint 6.2d): extracted 3-cone course, 0.05 s step, touch gates that force a real stop,
-# finish-line crossing interpolated inside the step, and the acceptance test against the deterministic baseline
-# Inputs:  THREE_CONE_WP from Code/Helpers/02_Ghost_Baseline.R (time mode); Clean_Data/courses.parquet and
-#          combine_capacity.parquet (train and calibrate modes)
-# Outputs: time: console learning curve, weights in Clean_Data/Models/ghost_rl_3cone_seed<seed>_time.rds (provisional) ·
-#          train <seed>: Clean_Data/Models/ghost_rl_3cone_seed<seed>.rds (weights as plain matrices + learning log) ·
-#          calibrate: Output/Models/ghost_rl_calibration_<date>.csv and the PASS/FAIL acceptance verdict
-# Run:     Quest (libtorch needs glibc >= 2.29, so inside the container from Bash/01_Setup_Environment.sh torch-container),
-#          through Bash/05_Ghost_RL_Local.sh; on the laptop: Rscript Code/08_Ghost_RL.R time | train <seed> | calibrate
-#          (2 torch threads; time ~40 min on Quest, each train seed ~1-2 h)
+# 13_Ghost_RL.R — capacity-conditioned PPO ghost in R torch (one policy for every capacity vector) on the extracted 3-cone
+# course: 0.05 s step, touch gates that force a real stop, finish-line crossing interpolated inside the step; then the
+# agreement test against the deterministic ghost of Code/Helpers/02_Ghost_Baseline.R
+# Inputs:  Clean_Data/courses.parquet (07); THREE_CONE_WP from Code/Helpers/02_Ghost_Baseline.R (time mode)
+# Outputs: train <seed>: Clean_Data/Models/ghost_rl_3cone_seed<seed>.rds (weights as plain matrices + learning log) ·
+#          calibrate: Output/Models/ghost_rl_calibration_<date>.csv (RL vs deterministic time on 20 capacity vectors) ·
+#          time: a timing run on the reference course (console only; weights in Clean_Data/Models/ghost_rl_3cone_seed1_time.rds)
+# Run:     Rscript Code/13_Ghost_RL.R train <seed> | calibrate | time   (step 'rl' of Bash/02_Run_All.sh trains seeds 1-3,
+#          then calibrates; 2 torch threads per seed, 1,200 PPO updates, ~40 min per seed). libtorch needs glibc >= 2.29
+#          on Linux; torch::install_torch() fetches it in Bash/01_Setup_Environment.sh
 
-# ---- Reference settings (Appendix F, ppo_reference.py) ----
+# ---- Reference settings (a validated Python PPO prototype, ported line for line) ----
 RL_LO <- c(8.5, 6.0, 4.0, 4.5); RL_HI <- c(12.5, 10.0, 9.0, 8.0)   # capacity sampling range: S0, A0 (yd/s, yd/s^2), Dmax, Lmax
 RL_DT <- 0.1; RL_TMAX <- 150L                                        # reference step (s) and steps per episode (15 s)
-CAL_DT <- 0.05; CAL_TMAX <- 300L                                     # calibrated step (Blueprint 6.2d) and the same 15 s horizon
+CAL_DT <- 0.05; CAL_TMAX <- 300L                                     # calibrated step and the same 15 s horizon
 TOUCH_RAD <- 0.25; TOUCH_SPEED <- 1.0                                # a touch counts only within 0.25 yd at under 1 yd/s
 PPO <- list(n_env = 512L, n_steps = 64L, gamma = 0.99, lambda = 0.95, epochs = 4L, minibatch = 4096L, clip = 0.2,
             lr = 3e-4, vf_coef = 0.5, ent_coef = 5e-4, max_grad_norm = 0.5)
@@ -74,7 +73,7 @@ rl_obs <- function(e) {
 
 # Returns list(r, done, ok) after one step of e$dt seconds. The commanded acceleration is split into tangential and
 # lateral parts: propulsion <= A0 (1 - v / S0), braking <= Dmax, lateral <= Lmax, speed <= S0; from a standstill the
-# command is capped at A0. A touch gate counts as hit only below TOUCH_SPEED (a real stop and turn, Blueprint 6.2d),
+# command is capped at A0. A touch gate counts as hit only below TOUCH_SPEED (a real stop and turn),
 # and the finish-line crossing is interpolated inside the step so small capacity changes show up in the time
 rl_step <- function(e, a) {
   S0 <- e$cap[, 1]; A0 <- e$cap[, 2]; Dm <- e$cap[, 3]; Lm <- e$cap[, 4]
@@ -203,7 +202,7 @@ if (sys.nframe() == 0L) {
     course <- rl_course()
     # index self-test: at the start every runner heads for the first waypoint (R torch indexes from 1)
     stopifnot(abs(as_array(rl_dist(rl_env(2L, course))) - sqrt(sum(THREE_CONE_WP[2, ]^2))) < 1e-4)
-    cat(sprintf("08 time: 3-cone (THREE_CONE_WP), seed 1, %d runners x %d steps per update; reference %d updates in %d s\n",
+    cat(sprintf("13 time: 3-cone (THREE_CONE_WP), seed 1, %d runners x %d steps per update; reference %d updates in %d s\n",
                 PPO$n_env, PPO$n_steps, REF_UPDATES, REF_SECONDS))
     fit <- rl_train(course, seed = 1L)
     per_run <- fit$seconds / fit$updates * REF_UPDATES
@@ -218,23 +217,24 @@ if (sys.nframe() == 0L) {
             "Clean_Data/Models/ghost_rl_3cone_seed1_time.rds")
   }
   if (identical(mode, "train")) {
-    # calibrated training on the extracted 3-cone course: touch gates, 0.05 s step (Blueprint 6.2d)
+    # calibrated training on the extracted 3-cone course: touch gates, 0.05 s step; 1,200 updates (no wall-time cap,
+    # so the result does not depend on the machine's speed)
     suppressPackageStartupMessages({ library(data.table); library(arrow) })
     source("Code/Helpers/03_Io_Functions.R")
     seed <- as.integer(commandArgs(trailingOnly = TRUE)[2])
     course <- rl_course_extracted(read_clean("courses"))
-    cat(sprintf("08 train: extracted 3-cone, %d waypoints (%d touch gates), dt %.2f s, seed %d\n",
+    cat(sprintf("13 train: extracted 3-cone, %d waypoints (%d touch gates), dt %.2f s, seed %d\n",
                 course$NW, as.integer(sum(as_array(course$TOUCH))), CAL_DT, seed))
-    fit <- rl_train(course, seed = seed, max_updates = 1200L, max_minutes = 110, dt = CAL_DT, tmax = CAL_TMAX)
+    fit <- rl_train(course, seed = seed, max_updates = 1200L, max_minutes = Inf, dt = CAL_DT, tmax = CAL_TMAX)
     saveRDS(list(weights = rl_weights(fit$ac), log = fit$log, seed = seed, course = "courses.parquet THREE_CONE_DRILL",
                  dt = CAL_DT), sprintf("Clean_Data/Models/ghost_rl_3cone_seed%d.rds", seed))
     cat(sprintf("  seed %d: %d updates in %.1f min; final completion %.3f, mean completion %.2f s\n", seed,
                 fit$updates, fit$seconds / 60, tail(fit$log$completion, 1), tail(fit$log$mean_time, 1)))
   }
   if (identical(mode, "calibrate")) {
-    # acceptance test (Blueprint 6.2d): best-of-seeds RL time vs the deterministic baseline on the same course for
-    # 20 random capacity vectors (within 0.1 s), and monotone in every capacity; FAIL keeps the baseline as the
-    # metric source (Blueprint Section 11, pre-agreed)
+    # agreement test: best-of-seeds RL time vs the deterministic baseline on the same course for 20 random capacity
+    # vectors (agree = within 0.1 s for all 20 and monotone in every capacity). Without agreement the deterministic
+    # ghost stays the metric source and the RL ghost is reported as a path optimizer
     suppressPackageStartupMessages({ library(data.table); library(arrow) })
     source("Code/Helpers/03_Io_Functions.R")
     courses <- read_clean("courses")
@@ -243,7 +243,7 @@ if (sys.nframe() == 0L) {
     cc <- densify_course(as.matrix(cw[, .(x, y)]), which(cw$touch))
     seeds <- list.files("Clean_Data/Models", pattern = "^ghost_rl_3cone_seed\\d+\\.rds$", full.names = TRUE)
     acs <- lapply(seeds, function(f) rl_from_weights(readRDS(f)$weights))
-    cat(sprintf("08 calibrate: %d trained seeds\n", length(acs)))
+    cat(sprintf("13 calibrate: %d trained seeds\n", length(acs)))
     set.seed(2027)
     caps <- matrix(RL_LO, 20, 4, byrow = TRUE) + matrix(runif(80), 20) * matrix(RL_HI - RL_LO, 20, 4, byrow = TRUE)
     best_rl <- function(cap) {
@@ -266,7 +266,7 @@ if (sys.nframe() == 0L) {
     print(res[, .(completed = sum(!is.na(rl)), mean_rl = round(mean(rl, na.rm = TRUE), 2),
                   mean_base = round(mean(base), 2), mean_diff = round(mean(diff, na.rm = TRUE), 2),
                   max_abs_diff = round(max(abs(diff), na.rm = TRUE), 2), within_0.1s = round(agree, 2))])
-    cat(sprintf("Acceptance (within 0.1 s of the baseline for all 20, monotone): %s\n",
-                if (isTRUE(ok)) "PASS" else "FAIL -> the deterministic baseline stays the metric source (Blueprint 11)"))
+    cat(sprintf("Agreement with the deterministic ghost (within 0.1 s for all 20, monotone): %s\n",
+                if (isTRUE(ok)) "yes" else "no -> the deterministic ghost stays the metric source"))
   }
 }

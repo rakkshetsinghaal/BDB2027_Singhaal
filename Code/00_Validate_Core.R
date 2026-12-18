@@ -1,8 +1,7 @@
-# 00_Validate_Core.R — runs the blueprint's core R functions on the competition data and prints reference checks.
+# 00_Validate_Core.R — runs the core R functions on the competition data and prints reference checks
 # Inputs:  Raw_Data/NFL_Data/*.csv (or the data folder given as the first argument)
-# Outputs: console only: each check printed next to its Blueprint Section 4 reference value
-# Run:     Rscript Code/00_Validate_Core.R [data folder]   (from the project root; Quest: Bash/02_Validate_Core.sh)
-#          body copied verbatim from Blueprint 7.4
+# Outputs: console only: each check printed next to its expected reference value
+# Run:     Rscript Code/00_Validate_Core.R [data folder]   (from the project root; or step 'validate' of Bash/02_Run_All.sh)
 args <- commandArgs(trailingOnly = TRUE)
 source("Code/Helpers/01_Core_Functions.R")
 DATA <- if (length(args)) args[1] else "Raw_Data/NFL_Data"
@@ -57,4 +56,4 @@ G[, c("cap_z", "y1A_z", "y1B_z", "y2_z") := lapply(.SD, zs), by = grp, .SDcols =
 G[, `:=`(gap = cap_z - y1A_z, growth = y2_z - y1B_z)]
 cat("6) DL ceiling -> Y2 burst growth | rookie burst (half A), pick (expect about +0.36, N about 31):",
     fmt_test(partial_cor_test(G[grp == "DL"], "cap_z", "growth", c("y1A_z", "logpick"))), "\n")
-cat("   DL ceiling gap -> growth | pick (expect about +0.35; the pilot's +0.42 is the Pearson version):", fmt_test(partial_cor_test(G[grp == "DL"], "gap", "growth", "logpick")), el(), "\n")
+cat("   DL ceiling gap -> growth | pick (expect about +0.35):", fmt_test(partial_cor_test(G[grp == "DL"], "gap", "growth", "logpick")), el(), "\n")

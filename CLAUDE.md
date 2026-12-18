@@ -1,6 +1,6 @@
 # BDB 2027 — Beyond the Current Level
 
-NFL Big Data Bowl 2027 entry (solo, Open Track). `Document/Project_Blueprint.md` is the single source of truth for goals, methods, schedule and status; `Document/Guidelines.md` holds the competition rules and data dictionary. Read the blueprint's status tracker (Section 10.2) at the start of a session.
+NFL Big Data Bowl 2027 entry (solo, Open Track). `Document/Guidelines.md` holds the competition rules and data dictionary. Since Dec 17, 2026 the project is in submission mode: the blueprint (`Document/Project_Blueprint.md`) and pre-registration (`Document/Preregistration.md`) are historical only and no longer govern the work. `README.md` is the judges' entry point; `Document/Writeup.md` is the write-up; the whole analysis runs with `bash Bash/02_Run_All.sh`. Final submission deadline: Jan 6, 2027, 11:59 PM UTC.
 
 ## Folders
 
@@ -9,16 +9,14 @@ NFL Big Data Bowl 2027 entry (solo, Open Track). `Document/Project_Blueprint.md`
 | `Raw_Data/NFL_Data/` | Competition CSVs | Never modified |
 | `Raw_Data/External_Data/` | External downloads (nflverse, CFBD, EDP…) | Saved exactly as downloaded, with the download date in the file name; never modified |
 | `Clean_Data/` | Any data, competition or external, that has passed through code | All processed tables (Parquet) go here |
-| `Code/` | R and Python scripts that run | Numbered in run order |
+| `Code/` | R scripts and the notebook that run | Numbered in run order |
 | `Code/Helpers/` | Function files that scripts source and that never run on their own | Numbered in source order |
-| `Bash/` | Shell and Slurm job scripts | Numbered in run order |
-| `Log/` | Slurm and pipeline logs | Written by jobs; not edited by hand |
+| `Bash/` | Local setup and run scripts | Numbered in run order |
+| `Log/` | Pipeline and job logs | Written by jobs; not edited by hand |
 | `Output/` | Model summaries, figures, bootstrap and SBC results, frozen predictions | Tracked in git: only results that hold no competition rows |
-| `Document/` | Blueprint, guidelines, figures | Tracked in git |
+| `Document/` | Write-up, guidelines, historical blueprint | Tracked in git |
 
 Git tracks code and shell scripts everywhere, plus everything in `Output/` and `Document/`. `Raw_Data/`, `Clean_Data/` and `Log/` are never committed.
-
-The blueprint's code uses other paths (`R/`, `R/stages/`, `slurm/`, `data/raw`, `data/external`, `data/interim`, `output/`, `logs/`). Translate them to the folders above when porting.
 
 Competition data is CC BY-NC 4.0: never commit it, print raw rows into tracked files, or upload it anywhere public. Clear notebook outputs before committing.
 
@@ -29,9 +27,9 @@ Competition data is CC BY-NC 4.0: never commit it, print raw rows into tracked f
 - Numbers are unique within each folder and give the order the files must run (or be sourced). If a new file belongs between two existing ones, renumber the later files and update every reference to them.
 - `Code/` and `Bash/` are numbered **independently**: Bash scripts follow the order they are run or submitted, not the number of the Code script they call.
 - `Code/Helpers/` files are numbered in the order they must be sourced (a helper that others depend on comes first), e.g. `01_Core_Functions.R`, `02_Ghost_Baseline.R`.
-- `Code/` stage numbers 01–14 match the blueprint's stage numbers (Section 7.2 and Figure 2); `00_Validate_Core.R` runs first.
-- Exceptions: names a tool requires (`_targets.R`, `renv.lock`, `.gitignore`, `CLAUDE.md`).
-- Stage scripts define their functions first and put their run code under `if (sys.nframe() == 0L) { ... }`, so `_targets.R` can source them without running them.
+- `Code/` stages 00–15 are numbered in strict run order (renumbered Dec 17, 2026; `Bash/02_Run_All.sh` lists the steps).
+- Exceptions: names a tool requires (`README.md`, `renv.lock`, `.gitignore`, `CLAUDE.md`).
+- Stage scripts define their functions first and put their run code under `if (sys.nframe() == 0L) { ... }`, so later stages, the figures script and the notebook can source them without running them.
 
 ## Comments
 
@@ -39,10 +37,10 @@ Well commented, not over-commented. Explain *what and why*; do not narrate each 
 
 - **Header block** at the top of every file:
   - R/Python: purpose (one or two lines), inputs, outputs, how to run.
-  - Bash: purpose, which `Code/` script(s) it runs, partition and resources, how to submit.
+  - Bash: purpose, which `Code/` script(s) it runs, resources and measured run time, how to run.
 - **Section dividers** for each logical step (`# ---- Combine Capacity ----`).
 - **One-line comment** above each function saying what it returns.
-- **Inline comments** only for non-obvious choices: data traps (blueprint Section 5.3), thresholds, units, why a method was chosen.
+- **Inline comments** only for non-obvious choices: data traps, thresholds, units, why a method was chosen.
 - No commented-out code left behind.
 
 Example header:
@@ -51,7 +49,7 @@ Example header:
 # 03_Game_Kinematics.R — per player-play burst, top speed and peak2 from in-game tracking
 # Inputs:  Raw_Data/NFL_Data/game_tracking_<season>.csv
 # Outputs: Clean_Data/game_kinematics_<season>.parquet
-# Run:     Rscript Code/03_Game_Kinematics.R <season>   (Quest: through Bash/03_Run_Pipeline.sh)
+# Run:     Rscript Code/03_Game_Kinematics.R <season>   (or step 'kinematics' of Bash/02_Run_All.sh)
 ```
 
 ## Before every git push
@@ -64,26 +62,21 @@ Run both checks, report the results to the user, and push only after they are cl
 - Every new or renamed file follows the naming rules above, and its number fits the run order of its folder.
 - Every file has its header block, and comments follow the rules above.
 - Paths use the folder layout above, relative to the project root; no hard-coded keys.
-- Changed code runs. If `Code/Helpers/` or anything `00_Validate_Core.R` touches changed, run `Rscript Code/00_Validate_Core.R` and confirm the Section 4 reference values still match.
+- Changed code runs. If `Code/Helpers/` or anything `00_Validate_Core.R` touches changed, run `Rscript Code/00_Validate_Core.R` and confirm its printed reference values still match.
 
-**2. Timeline check** (`Document/Project_Blueprint.md`: gates in Section 3.6, milestone plan in 10.1, status tracker in 10.2)
-- Compare today's date with the tracker. Name the next milestone and its due date, and the next gate with days remaining.
-- Update the tracker: the Status of each milestone touched (Not started · In progress · Done · Late · Re-planned), a dated note on what was done and what is left, and the **Last updated** line (date, schedule status, next milestone, next gate, days to the Jan 4 submit target).
-- Mark any milestone whose target date has passed as **Late** and tell the user how far behind it is. Propose a catch-up or re-scope (blueprint Section 11 contingencies, and the minimum viable submission by Dec 6), but change target dates or gates only after the user agrees, and record the original date in Notes.
-- Write a commit message that matches the tracker update.
+**2. Submission check**
+- Name the days left to the Jan 6, 2027 deadline (11:59 PM UTC).
+- If results changed, update `Document/Writeup.md` / `.docx`, `README.md` run times, and the figures in `Output/` from the same run.
+- Write a commit message that says what changed and which results moved.
 
-The blueprint is tracked in `Document/`, so commit the tracker update together with the code.
+## Where to run
 
-## Where to run: local first
-
-- Run everything **locally** (laptop, or an interactive Quest session), using several local cores where it helps (`crew` local workers, `parallel::mclapply`).
-- Use **Slurm** when a job would take **more than 4 hours** (or days) locally, **or** when the login node's per-user caps block it (measured Nov 9, 2026: **4 CPU cores and 6 GB**; parallel CmdStan compiles get OOM-killed). Before choosing Slurm, time a small slice and scale up; write that estimate and the reason in the Bash script's header. Current Slurm jobs: SBC (`Bash/06_SBC_Slurm.sh`) and the RL ghost seeds (`Bash/07_Ghost_RL_Slurm.sh`) — each one `short`-partition node job, never a large array (p32731 fair-share is drained by the owner's own arrays).
-- Never propose a Slurm job for something that fits in under 4 hours locally within the caps (bootstraps, single model fits, the training twin and the pipeline all run locally); run at most one heavy local job at a time.
-- Quest login nodes are shared: keep work there light and short; run longer local jobs on the laptop or a Quest Analytics Node session.
+- Committed scripts are **local-only**: no Slurm, `module` or container lines in `Bash/` or `Code/`. Judges replicate on one machine with `Bash/01_Setup_Environment.sh` and `Bash/02_Run_All.sh`.
+- On Quest, run the same scripts through an uncommitted wrapper (module loads, `RSCRIPT_TORCH` pointing at the torch container, because Quest's glibc 2.28 is too old for libtorch). The login node caps a user at 4 cores / 6 GB, so a full run goes to one `normal`-partition node job (16 cores, 64 GB), never an array.
+- Run at most one heavy job at a time.
 
 ## Environment
 
 - R is not on PATH on Quest: `module load R/4.5.1` (matches the laptop's R 4.5).
-- Seeds: `set.seed(2027)`, plus the task id inside Slurm arrays.
-- Slurm logs go to `Log/` (`#SBATCH --output=Log/%x_%A_%a.out`); always name the partition explicitly.
+- Seeds: `set.seed(2027)`.
 - API keys live in `~/.Renviron`, never in code.

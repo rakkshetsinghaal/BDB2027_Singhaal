@@ -1,9 +1,9 @@
-# 01_Ingest_Data.R — read the 9 competition CSVs, check them against Blueprint 5.1/5.3, save Parquet copies
+# 01_Ingest_Data.R — read the 9 competition CSVs, check sizes and known data traps, save Parquet copies
 # Inputs:  Raw_Data/NFL_Data/*.csv (game tracking is read by stage 03, not here)
 # Outputs: Clean_Data/players_master.parquet, games.parquet, player_play.parquet, combine_tracking.parquet
-# Run:     Rscript Code/01_Ingest_Data.R   (from the project root; or through Bash/03_Run_Pipeline.sh)
+# Run:     Rscript Code/01_Ingest_Data.R   (from the project root; or step 'ingest' of Bash/02_Run_All.sh)
 
-# ---- Expected sizes (Blueprint 5.1, 5.2) ----
+# ---- Expected sizes ----
 EXPECTED_ROWS <- c(players = 510L, combine = 510L, careers = 510L, games = 1002L, pplay = 314197L, ctrack = 463189L)
 EXPECTED_UDFA <- 127L
 

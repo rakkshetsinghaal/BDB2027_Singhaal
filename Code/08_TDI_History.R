@@ -1,14 +1,14 @@
-# 11_TDI_History.R — Team Development Index (TDI) from 2013–2022 draft history, and each cohort player-season's team TDI
+# 08_TDI_History.R — Team Development Index (TDI) from 2013–2022 draft history, and each cohort player-season's team TDI
 # Inputs:  Raw_Data/External_Data/draft_picks_<date>, snap_counts_<date>, pfr_def_week_<date>.parquet (05);
 #          Clean_Data/id_crosswalk_<date>.parquet (05), players_master.parquet (01)
 # Outputs: Clean_Data/tdi.parquet (team x position group: snap-share TDI, DL pressure variant, n), and
 #          Clean_Data/player_tdi.parquet (cohort nfl_id x season: that season's team and its TDI)
-# Run:     Rscript Code/11_TDI_History.R   (from the project root; minutes, local)
+# Run:     Rscript Code/08_TDI_History.R   (from the project root; minutes; or step 'tdi' of Bash/02_Run_All.sh)
 
 # Snap counts exist from 2013 (not 2012), so the history is the 2013–2022 draft classes: every class has year 1 and
 # year 3 inside the 2013–2025 snap-count window, and none overlaps the 2023–2025 competition cohort.
 TDI_CLASSES <- 2013:2022
-TDI_SHRINK_N <- 10          # shrink team cell means toward 0 with n / (n + 10) (Blueprint 6.5)
+TDI_SHRINK_N <- 10          # shrink team cell means toward 0 with n / (n + 10)
 PRESS_CLASSES <- 2018:2022  # PFR pressures exist from 2018, so the DL production variant starts with the 2018 class
 
 # Maps historical draft positions onto the project's five position groups (OLB counts as DL, as in GRP_MAP)
@@ -86,7 +86,7 @@ check_tdi <- function(tdi, w, ptdi, press) {
     "residual expectation is centred (|mean| < 0.001)" = abs(mean(w$resid)) < 0.001,
     "shrinkage never increases a cell's magnitude" = tdi[, all(abs(tdi) <= abs(tdi_raw) + 1e-12)],
     "cohort player-season teams found for >= 95% of snap-count seasons" = mean(!is.na(ptdi$tdi)) >= 0.95,
-    "no cohort season after 2025 (2026 embargo)" = max(ptdi$season) <= 2025L,
+    "no cohort season after 2025 (2026 is the holdout)" = max(ptdi$season) <= 2025L,
     "DL pressure variant covers all 32 teams" = uniqueN(press$team) == 32L)
 }
 
@@ -106,9 +106,9 @@ if (sys.nframe() == 0L) {
   tt <- build_tdi_tables(read_latest("draft_picks"), read_latest("snap_counts"), read_latest("pfr_def_week"),
                          read_clean("players_master"), read_latest("id_crosswalk", CLEAN_DIR))
   tdi <- tt$tdi; ptdi <- tt$ptdi; w <- tt$w; press <- tt$press
-  cat("11_TDI_History checks:\n"); report_checks(check_tdi(tdi, w, ptdi, press), "11_TDI_History")
+  cat("08_TDI_History checks:\n"); report_checks(check_tdi(tdi, w, ptdi, press), "08_TDI_History")
   write_clean(tdi, "tdi"); write_clean(ptdi, "player_tdi")
-  cat(sprintf("11_TDI_History: %d draftees (%d classes) -> %d team x group cells; cohort player-seasons with TDI: %d of %d\n",
+  cat(sprintf("08_TDI_History: %d draftees (%d classes) -> %d team x group cells; cohort player-seasons with TDI: %d of %d\n",
               nrow(w), uniqueN(w$draft_season), nrow(tdi), sum(!is.na(ptdi$tdi)), nrow(ptdi)))
   cat("  snap-share TDI by group: top and bottom team (shrunk, in share points):\n")
   print(tdi[, .(top = sprintf("%s %+.3f", team[which.max(tdi)], max(tdi)),

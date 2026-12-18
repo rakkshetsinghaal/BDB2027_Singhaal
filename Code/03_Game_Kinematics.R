@@ -1,7 +1,7 @@
 # 03_Game_Kinematics.R — per player-play burst, top speed and peak2 from in-game tracking
 # Inputs:  Raw_Data/NFL_Data/game_tracking_<season>.csv
 # Outputs: Clean_Data/game_kinematics_<season>.parquet
-# Run:     Rscript Code/03_Game_Kinematics.R [season ...]   (no season = all three; or through Bash/03_Run_Pipeline.sh)
+# Run:     Rscript Code/03_Game_Kinematics.R [season ...]   (no season = all three; or step 'kinematics' of Bash/02_Run_All.sh)
 
 # ---- Frame-order check (trap 13) ----
 # Returns two flags: each player-play's frames form one contiguous block, and are time-ordered (game_kinematics() relies on both)
@@ -14,7 +14,7 @@ check_frame_order <- function(path) {
 }
 
 # ---- Kinematics per season ----
-# Returns one row per player-play of the season: smax, burst, peak2 (Blueprint 6.3), after the trap-13 check
+# Returns one row per player-play of the season: smax, burst, peak2, after the trap-13 check
 season_kinematics <- function(season, raw_dir = RAW_DIR) {
   path <- file.path(raw_dir, sprintf("game_tracking_%d.csv", season))
   ord <- as.list(check_frame_order(path))

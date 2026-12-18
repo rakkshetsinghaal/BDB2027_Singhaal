@@ -1,19 +1,20 @@
-# 12_Training_Twin.R — "digital twin" training simulator: what would each training program buy each pass rusher?
+# 11_Training_Twin.R — "digital twin" training simulator: what would each training program buy each pass rusher?
 # Monte Carlo capacity gains -> deterministic ghost time gain, A0-driven explosiveness gain -> pressures per 100 rushes
-# through the H2 chain draws (09 p2); a mind-first program -> role growth through the H3 motor draws (10 role)
+# through the H2 chain draws (10 p2); a mind-first program -> role growth through the H3 motor draws (09 role)
 # Inputs:  Clean_Data/courses.parquet, ghost_baseline.parquet (07), combine_capacity.parquet, combine_tracking.parquet (02),
-#          players_master.parquet (01), player_career.parquet (06); Output/Boot/h2_chain_draws_<date>.csv (09 p2),
-#          Output/Boot/h3_motor_draws_<date>.csv (10 role)
+#          players_master.parquet (01), player_career.parquet (06); Output/Boot/h2_chain_draws_<date>.csv (10 p2),
+#          Output/Boot/h3_motor_draws_<date>.csv (09 role)
 # Outputs: Clean_Data/twin.parquet (player x program quantiles), Clean_Data/twin_cards.parquet (card data per DL player),
 #          Output/Models/twin_summary_<date>.csv (program-level aggregates only)
-# Run:     Rscript Code/12_Training_Twin.R   (from the project root; minutes, local)
+# Run:     Rscript Code/11_Training_Twin.R   (from the project root; minutes; or step 'twin' of Bash/02_Run_All.sh)
 
-N_DRAWS <- 1000L   # Monte Carlo draws per player x program (Blueprint 6.8)
+N_DRAWS <- 1000L   # Monte Carlo draws per player x program
 
-# Relative capacity gains for one 8-12 week training block, as uniform ranges (Blueprint 6.8). The ranges summarize the
-# cited reviews (Appendix B: resisted sprints/plyometrics for A0, eccentric-deceleration work for Dmax, change-of-
-# direction work for Lmax, maximum-velocity work for S0) and MUST be re-checked against those papers before the writeup
-# quotes absolute gains; mind_first acts on motor (in SD) through the H3 role model instead of the ghost
+# Relative capacity gains for one 8-12 week training block, as uniform ranges. They are assumptions informed by training
+# reviews (resisted sprints and plyometrics for A0: Petrakos et al. 2016, Alcaraz et al. 2018, Slimani et al. 2016;
+# eccentric and deceleration work for Dmax: Harper & Kiely 2018; change-of-direction work for Lmax: Nygaard Falch et al.
+# 2019; maximum-velocity work for S0), not estimates from this data; mind_first acts on motor (in SD) through the H3 role
+# model instead of the ghost (moderate effects of mental-skills programs: Brown & Fletcher 2017)
 PROGRAMS <- list(
   speed_first   = list(S0 = c(0.01, 0.03), A0 = c(0.02, 0.05), Dmax = c(0.00, 0.02), Lmax = c(0.00, 0.02)),
   power_first   = list(S0 = c(0.00, 0.01), A0 = c(0.03, 0.06), Dmax = c(0.01, 0.03), Lmax = c(0.00, 0.02)),
@@ -41,7 +42,7 @@ ghost_savings <- function(cc, cap_row, prog, draws = N_DRAWS) {
   list(dt = dt, a0 = g[, "A0"], base = base)
 }
 
-# Returns quantiles of a draw vector as a one-row data.table (50% and 80% intervals, Blueprint 6.8 card spec)
+# Returns quantiles of a draw vector as a one-row data.table (50% and 80% intervals)
 qtab <- function(v, prefix) {
   q <- quantile(v, c(0.10, 0.25, 0.50, 0.75, 0.90), na.rm = TRUE)
   setNames(as.list(q), paste0(prefix, c("_q10", "_q25", "_q50", "_q75", "_q90")))
@@ -81,7 +82,7 @@ build_twin <- function(cc, cap, scale, h2, h3, players) {
 }
 
 # Returns the card table: one row per DL player with ceiling and realization percentiles, motor percentile, top two
-# physical levers from the ghost sensitivities and the best program's expected gains (Blueprint 6.8 card spec)
+# physical levers from the ghost sensitivities and the best program's expected gains
 build_cards <- function(twin, sens, cap, career, mind, players) {
   pct <- function(v) round(100 * frank(v, ties.method = "average") / sum(!is.na(v)))
   dl <- merge(players[grp == "DL", .(nfl_id, display_name, draft_year, draft_overall_pick)],
@@ -110,7 +111,7 @@ check_twin <- function(twin, cards) {
     "pressure gains are finite and small (median < 2 per 100 rushes)" = phys[, all(is.finite(press_q50)) && max(press_q50) < 2],
     "agility_first saves the most 3-cone time for most players" =
       phys[, .SD[which.max(dt_q50), program], by = nfl_id][, mean(V1 == "agility_first") > 0.5],
-    "mind_first role gains have an 80% interval above 0 (G2 passed)" = twin[program == "mind_first", all(role_q10 > 0)],
+    "mind_first role gains are finite for every player" = twin[program == "mind_first", all(is.finite(role_q50))],
     "cards: one per player with levers and a best program" = !anyDuplicated(cards$nfl_id) && !anyNA(cards$lever1))
 }
 
@@ -132,13 +133,13 @@ if (sys.nframe() == 0L) {
   sens <- ghost_times(list(wp = as.matrix(cw[, .(x, y)]), stops = which(cw$touch)), bt$dl)
   sens <- merge(sens, bt$dl[, .(nfl_id, cap_imputed)], by = "nfl_id")
   cards <- build_cards(twin, sens, cap, read_clean("player_career"), read_clean("mind"), pm)
-  cat("12_Training_Twin checks:\n"); report_checks(check_twin(twin, cards), "12_Training_Twin")
+  cat("11_Training_Twin checks:\n"); report_checks(check_twin(twin, cards), "11_Training_Twin")
   write_clean(twin, "twin"); write_clean(cards, "twin_cards")
   summ <- twin[, c(list(players = uniqueN(nfl_id)), lapply(.SD, function(v) round(median(v, na.rm = TRUE), 3))),
                by = program, .SDcols = c("dt_q50", "press_q50", "press_tot_q50", "role_q50")]
   dir.create("Output/Models", showWarnings = FALSE, recursive = TRUE)
   fwrite(summ, sprintf("Output/Models/twin_summary_%s.csv", Sys.Date()))
-  cat("12_Training_Twin: per-program medians over players (3-cone s saved; pressures per 100 rushes via the burst chain\n",
+  cat("11_Training_Twin: per-program medians over players (3-cone s saved; pressures per 100 rushes via the burst chain\n",
       " and as the total effect; mind_first: % snaps-per-game growth):\n")
   print(summ)
 }

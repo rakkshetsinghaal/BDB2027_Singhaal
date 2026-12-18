@@ -1,8 +1,7 @@
 # 01_Core_Functions.R — core metric functions for "Beyond the Current Level" (BDB 2027)
-# Every function here is referenced by the Project Blueprint (Section 7.4).
 # Inputs:  none (function definitions only; data are passed in by the calling script)
-# Outputs: none (sourced by Code/00_Validate_Core.R, the stage scripts and _targets.R)
-# Run:     source("Code/Helpers/01_Core_Functions.R"); body copied verbatim from Blueprint 7.4 (validated in R)
+# Outputs: none (sourced by Code/00_Validate_Core.R and the stage scripts)
+# Run:     source("Code/Helpers/01_Core_Functions.R")
 suppressPackageStartupMessages(library(data.table))
 
 KEYS <- c("game_id", "play_id", "nfl_id")

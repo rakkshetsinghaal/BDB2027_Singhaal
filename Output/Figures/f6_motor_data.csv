@@ -3,4 +3,4 @@ reliability,DB,0.8
 reliability,DL,0.88
 reliability,TE,0.84
 reliability,WR,0.82
-posterior,pooled,0.1
+posterior mean,pooled,0.1

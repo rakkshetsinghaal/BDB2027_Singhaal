@@ -1,7 +1,7 @@
 # 02_Ghost_Baseline.R — deterministic minimum-time "ghost" along a fixed course (the check the RL ghost must agree with)
 # Inputs:  none (function definitions and the 3-cone course only)
-# Outputs: none (sourced by Code/02_Combine_Features.R, the ghost stages and _targets.R)
-# Run:     source("Code/Helpers/02_Ghost_Baseline.R"); body copied verbatim from Blueprint 7.4 (validated: 6.84 s at median capacity)
+# Outputs: none (sourced by Code/02_Combine_Features.R and the ghost stages)
+# Run:     source("Code/Helpers/02_Ghost_Baseline.R")   (3-cone at median capacity: 6.84 s)
 # Course = waypoints of the median human 3-cone path (yards, start-centred). Touch points force a full stop (v = 0).
 THREE_CONE_WP <- matrix(c(0.00, 0.00,  2.93, 0.25,  1.10, 0.18,  2.69, -0.28,  3.49, -0.76,  4.08, -1.54,  4.42, -2.53,
                           4.58, -3.60,  4.64, -4.60,  4.92, -5.52,  5.34, -4.85,  5.41, -4.10,  5.32, -3.19,  4.94, -2.24,
