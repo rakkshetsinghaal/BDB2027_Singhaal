@@ -141,13 +141,13 @@ execute:
 Inputs:  the competition CSVs (on Kaggle: the attached competition dataset; locally: Raw_Data/NFL_Data); nflverse tables
          (on Kaggle: downloaded with nflreadr, internet on; locally: the dated pulls in Raw_Data/External_Data); the
          committed Output/ tables of the full run (bootstrap draws, model summaries, SBC, 2026 holdout, figure data twins)
-Outputs: locally Output/Notebook/Kaggle_Notebook.html (dark, self-contained, plotly charts) and the output-free
-         Output/Notebook/Kaggle_Notebook.ipynb made by qmd_to_ipynb() in Code/Helpers/03_Io_Functions.R
+Outputs: Output/Notebook/Kaggle_Notebook.html (dark, self-contained, plotly charts). Kaggle notebooks no longer run R,
+         so the Kaggle companion is the separate Python notebook Output/Notebook/Kaggle_Notebook.ipynb
 Run:     locally step 'notebook' of Bash/02_Run_All.sh (quarto render with the project root as working directory; ~13 min,
-         2.9 GB); Kaggle: new R notebook, attach the competition data, turn internet on, import the .ipynb
+         2.9 GB)
 Style:   headers numbered by hand ("1.", "1.1.") and in Title Case, as are chart titles and table headers; every chunk
          labelled, with a one-line lead-in above it and its own code-summary; figures and tables numbered through Quarto
-         fig-/tbl- labels, which qmd_to_ipynb() turns into plain "Figure N." / "Table N." captions for Kaggle
+         fig-/tbl- labels
 -->
 
 ## Abstract

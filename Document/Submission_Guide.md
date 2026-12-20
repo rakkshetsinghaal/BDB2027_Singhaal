@@ -8,7 +8,7 @@ The Kaggle competition takes one **Writeup** per entry. The Writeup must contain
 
 1. Readable markdown text: no more than 2,000 words, fewer than 10 tables and figures. `Document/Writeup.md` has 1,993 words counted from "## 1." to the end (captions, Table 1 and the reference list included; markdown syntax such as image paths and table pipes excluded), 8 figures and 1 table.
 2. Embedded visuals: the PNGs in `Output/Figures/`, uploaded to the Writeup.
-3. An attached **public Kaggle notebook**: `Output/Notebook/Kaggle_Notebook.ipynb`.
+3. An attached **public Kaggle notebook**: `Output/Notebook/Kaggle_Notebook.ipynb` (Python: Kaggle no longer runs R).
 4. A track: **Open Track**.
 
 `Document/Writeup.pdf` is the formatted version of the same text (12 pt, 1.5 spacing, 0 pt before and after), built by `bash Bash/02_Run_All.sh writeup` from `Code/16_Writeup_Pdf.qmd`. Keep it for the record or for sponsor requests; the Writeup itself is entered as markdown on Kaggle. After any edit to `Writeup.md`, re-run the `writeup` step so the PDF matches.
@@ -17,16 +17,17 @@ The Kaggle competition takes one **Writeup** per entry. The Writeup must contain
 
 ### 1. Make The Code Public (GitHub)
 
-- Push the final commit to `github.com/rakkshetsinghaal/BDB2027_Singhaal`, then set the repository to **Public**. The notebook clones it.
+- Push the final commit to `github.com/rakkshetsinghaal/BDB2027_Singhaal`, then set the repository to **Public**. The notebook reads the committed results in `Output/` from it.
 - Add a licence. The rules require winners to release the code under an OSI-approved licence that allows commercial use (Section 2.5), so MIT is the simple choice: on GitHub, use "Add file → Create new file → LICENSE → Choose a license template → MIT".
 - Before making the repo public, check that nothing in it holds competition rows. `Raw_Data/`, `Clean_Data/` and `Log/` are git-ignored. `Output/` holds derived results only (figures, figure data twins, model summaries, bootstrap draws, predictions).
 
 ### 2. Create The Public Kaggle Notebook
 
 1. On kaggle.com: Code → New Notebook → File → Import Notebook → upload `Output/Notebook/Kaggle_Notebook.ipynb`.
-2. Settings: Language **R**; Internet **On** (the notebook clones the GitHub repo and downloads nflverse tables).
+2. Settings: Internet **On** (the notebook reads the committed results from the public GitHub repo). New Kaggle
+   notebooks are Python only, which this notebook is.
 3. Add Data → Competitions → **NFL Big Data Bowl 2027**.
-4. Save Version → **Save & Run All (Commit)**. Expected run time: about 15-30 minutes on Kaggle CPU (13 minutes and 2.9 GB of memory on a 4-core test machine).
+4. Save Version → **Save & Run All (Commit)**. Expected run time: a few minutes on Kaggle CPU (it reads the 84 MB Combine tracking file and small result tables).
 5. After the run succeeds, set Sharing to **Public**.
 
 ### 3. Create The Writeup

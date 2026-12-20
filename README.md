@@ -8,7 +8,9 @@ built on a physics-constrained "ghost" runner.
 
 - Write-up: `Document/Writeup.md` (Kaggle text) and `Document/Writeup.pdf` (the same text typeset, from
   `Code/16_Writeup_Pdf.qmd`)
-- Companion notebook: `Code/15_Kaggle_Notebook.qmd` (rendered: `Output/Notebook/Kaggle_Notebook.html`)
+- Companion notebook: `Code/15_Kaggle_Notebook.qmd` (R, rendered: `Output/Notebook/Kaggle_Notebook.html`); the Kaggle
+  notebook is its Python counterpart `Output/Notebook/Kaggle_Notebook.ipynb` (Kaggle no longer runs R), which recomputes
+  the sprint engine from raw Combine tracking and reads every other result from `Output/`
 - Results: `Output/` (figures with a data twin each, model summaries, bootstrap draws, calibration, 2026 predictions)
 
 ## Reproduce The Analysis
@@ -58,7 +60,7 @@ limit the cores used and `SBC_PANELS` to shorten the calibration run.
 | predict, score | `Code/12_Validation_2026.R` | 2026 predictions from 2023-2025 data; scored on the 2026 season | 2 min |
 | rl | `Code/13_Ghost_RL.R` | reinforcement-learning ghost (PPO in R torch, 3 seeds) and its agreement test | 68 min |
 | figures | `Code/14_Figures.R` | write-up figures and the results table | < 1 min |
-| notebook | `Code/15_Kaggle_Notebook.qmd` | companion notebook (HTML, and the .ipynb for Kaggle) | 13 min (4 cores) |
+| notebook | `Code/15_Kaggle_Notebook.qmd` | companion notebook (HTML) | 13 min (4 cores) |
 | writeup | `Code/16_Writeup_Pdf.qmd` | `Document/Writeup.md` typeset as `Document/Writeup.pdf` (Quarto + LaTeX, NBER working-paper layout) | < 1 min |
 
 **Reproducibility.** Every step uses seed 2027 and gives the same numbers on every run, with two exceptions. The
