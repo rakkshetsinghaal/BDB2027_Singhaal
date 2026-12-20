@@ -1,12 +1,13 @@
 #!/bin/bash
-# 02_Run_All.sh — the whole analysis, from the raw competition CSVs to the figures and the notebook, in run order
-# Runs:   Code/00_Validate_Core.R through Code/15_Kaggle_Notebook.qmd, one step at a time (step names in STEPS below);
+# 02_Run_All.sh — the whole analysis in run order: raw competition CSVs to figures, notebook and write-up PDF
+# Runs:   Code/00_Validate_Core.R through Code/16_Writeup_Pdf.qmd, one step at a time (step names in STEPS below);
 #         each step's console output is also saved to Log/<step>_<date>.log
 # Needs:  Bash/01_Setup_Environment.sh done; the 9 competition CSVs in Raw_Data/NFL_Data/; internet for the steps
 #         'external' (nflverse, CollegeFootballData: free CFBD_API_KEY in ~/.Renviron) and 'score' (2026 season so far)
 # Resources: a local machine with 8+ cores and 16 GB RAM. Wall times measured on 16 cores (Dec 2026): data steps
 #         validate-tdi ~4 min; models mind-growth ~8 min; sbc (100 refits) 150 min; twin, predict, score ~11 min;
-#         rl (3 seeds in parallel) 68 min; figures < 1 min; notebook 14 min on 4 cores (2.5 GB peak); ~4.3 h in all.
+#         rl (3 seeds in parallel) 68 min; figures < 1 min; notebook 13 min on 4 cores (2.9 GB peak); writeup
+#         (Document/Writeup.pdf) < 1 min; ~4.3 h in all.
 #         On 8 cores expect roughly twice the sbc time. Every step is deterministic (seed 2027) except the 'score'
 #         step, which scores whatever 2026 games have been played on the day it runs
 # Run:    bash Bash/02_Run_All.sh                   every step in order
@@ -21,7 +22,7 @@ CORES="${CORES:-$(( $(Rscript -e 'cat(parallel::detectCores())') - 1 ))}"
 SBC_PANELS="${SBC_PANELS:-100}"
 RSCRIPT_TORCH="${RSCRIPT_TORCH:-Rscript}"
 STEPS=(validate ingest combine kinematics context external players ghost tdi mind role h1 p2 growth sbc twin
-       predict score rl figures notebook)
+       predict score rl figures notebook writeup)
 
 # ---- Steps ----
 # Runs one named step (the Code/ script and mode it maps to)
@@ -61,6 +62,8 @@ step_cmd() {
                 mkdir -p Output/Notebook && mv Code/15_Kaggle_Notebook.html Output/Notebook/
                 Rscript -e 'source("Code/Helpers/03_Io_Functions.R")
                             qmd_to_ipynb("Code/15_Kaggle_Notebook.qmd", "Output/Notebook/15_Kaggle_Notebook.ipynb")' ;;
+    writeup)    quarto render Code/16_Writeup_Pdf.qmd --execute-dir "$PWD"   # LaTeX (xelatex) build
+                mv Code/16_Writeup_Pdf.pdf Document/Writeup.pdf ;;
     *) echo "unknown step: $1 (steps: ${STEPS[*]})"; exit 1 ;;
   esac
 }

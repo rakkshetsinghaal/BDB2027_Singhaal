@@ -1,0 +1,157 @@
+---
+format:
+  pdf:
+    documentclass: article
+    papersize: letter
+    fontsize: 12pt
+    geometry: margin=1in
+    pdf-engine: xelatex
+    indent: true
+    number-sections: true
+    colorlinks: false
+    keep-tex: false
+    header-includes: |
+      \usepackage{setspace}\onehalfspacing
+      \setlength{\parindent}{0.5in}\setlength{\parskip}{0pt}
+      \usepackage{booktabs}
+      \usepackage{newunicodechar}
+      \newunicodechar{−}{\ensuremath{-}}
+      \newunicodechar{→}{\ensuremath{\rightarrow}}
+      \newunicodechar{×}{\ensuremath{\times}}
+      \newunicodechar{≤}{\ensuremath{\le}}
+      \newunicodechar{ρ}{\ensuremath{\rho}}
+      \newunicodechar{τ}{\ensuremath{\tau}}
+      \newunicodechar{κ}{\ensuremath{\kappa}}
+      \newunicodechar{²}{\ensuremath{^2}}
+      \usepackage{caption}
+      \captionsetup{labelsep=colon, font=normalsize, justification=centering, skip=8pt}
+      \usepackage{titlesec}
+      \titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.75em}{}
+      \titlespacing*{\section}{0pt}{1.5ex plus 0.5ex}{0.8ex}
+      \pagestyle{plain}
+      \renewcommand{\footnoterule}{}
+      \AtBeginDocument{\hypersetup{hidelinks, pdftitle={Beyond The Current Level: Combine Tracking, Growth And Role In
+        The NFL}, pdfauthor={Rakkshet Singhaal}}}
+      \widowpenalty=10000 \clubpenalty=10000
+      \renewcommand{\floatpagefraction}{0.75}
+bibliography: ../Document/Writeup_References.bib
+nocite: "@*"
+execute:
+  echo: false
+  warning: false
+---
+
+<!--
+16_Writeup_Pdf.qmd — the write-up as an NBER-style working paper PDF, typeset with LaTeX from the Kaggle text
+Inputs:  Document/Writeup.md (single source of the text), Document/Writeup_References.bib, Output/Figures/*.png
+Outputs: Document/Writeup.pdf (the 'writeup' step renders this file to Code/16_Writeup_Pdf.pdf and moves it)
+Run:     step 'writeup' of Bash/02_Run_All.sh (needs Quarto and a LaTeX engine: TinyTeX via 'quarto install tinytex')
+Layout:  title page with abstract, JEL codes and keywords; 12 pt Latin Modern, 1.5 spacing, indented paragraphs with no
+         space between them, page numbers only; "Figure N: Title" above each figure with notes below; booktabs table;
+         reference list built from the .bib (Chicago author-date). Wording and numbers come unchanged from Writeup.md.
+-->
+
+```{=latex}
+\begin{titlepage}
+\renewcommand{\thefootnote}{\fnsymbol{footnote}}
+\begin{center}
+\vspace*{0.6in}
+{\Large\bfseries Beyond The Current Level:\\[0.4em] Combine Tracking, Growth And Role In The NFL\par}
+\vspace{2.2em}
+{\large Rakkshet Singhaal\footnote{NFL Big Data Bowl 2027, Open Track. Code and replication files:
+\url{https://github.com/rakkshetsinghaal/BDB2027_Singhaal}; a companion Kaggle notebook recomputes the core results
+from the raw files. Data: NFL Big Data Bowl 2027 Combine and game tracking (CC BY-NC 4.0); nflverse (CC-BY 4.0);
+CollegeFootballData.}\par}
+\vspace{1.2em}
+{\large December 2026\par}
+\end{center}
+\vspace{2.5em}
+\begin{center}\textsc{Abstract}\end{center}
+\begin{singlespace}
+\noindent Combine stopwatch times compress each drill into one number and discard the movement behind it. This paper
+uses 10 Hz Combine tracking to measure three traits of defensive linemen: the physical ceiling, the effort with which
+the ceiling is expressed on the field, and the team development environment. Each measure is linked to NFL
+regular-season outcomes. Drill explosiveness predicts career pass-rush pressure rate beyond draft pick, size and
+stopwatch times (partial $r = 0.25$, $N = 82$) and predicts year-2 burst growth among rookies ($r = 0.36$, $N = 31$).
+A physics-constrained ghost separates engine from technique in the 3-cone drill. Rookie motor, an effort measure
+scaled to each player's own top speed, raises next-season snaps per game by about 10\% per standard deviation.
+Trained on 2023--2025 data only, the role model ranks 2026 snap share at $\rho = 0.62$ for 241 players. A training
+simulator turns the estimates into position-specific development plans.
+\end{singlespace}
+\vspace{1.5em}
+\noindent\textit{JEL Codes:} C11, J24, Z20\\
+\noindent\textit{Keywords:} Combine tracking, player development, pass rush, Bayesian hierarchical models,
+reinforcement learning
+\end{titlepage}
+\setcounter{footnote}{0}
+\setcounter{page}{1}
+```
+
+```{r body}
+#| results: asis
+
+# ---- Read The Write-Up ----
+md_path <- if (file.exists("Document/Writeup.md")) "Document/Writeup.md" else "../Document/Writeup.md"
+md <- readLines(md_path, encoding = "UTF-8", warn = FALSE)
+md <- md[-(1:3)]                                         # H1 title and subtitle: the title page replaces them
+md <- md[seq_len(grep("^## References", md) - 1)]        # the reference list is rebuilt from the .bib below
+
+# Returns text escaped for raw LaTeX
+tex_escape <- function(x) gsub("([%&#_$])", "\\\\\\1", x)
+# Returns plain-text notation as LaTeX maths (statistics in italics, capacities with subscripts)
+tex_math <- function(x) {
+  x <- gsub("\\b([SA])0\\b", "$\\1_0$", x, perl = TRUE)
+  x <- gsub("\\b([DL])max\\b", "$\\1_{\\\\max}$", x, perl = TRUE)
+  x <- gsub("\\b([rpNP]) (=|<) ", "$\\1$ \\2 ", x, perl = TRUE)
+  gsub("P\\(> 0\\)", "$P(>0)$", x, fixed = FALSE)
+}
+
+# ---- Headings And Notation ----
+# "## 1. Motivation" -> a LaTeX-numbered section "1 Motivation"
+md <- sub("^## [0-9]+\\. ", "# ", md)
+prose <- !grepl("^!\\[|^\\|", md)
+md[prose] <- gsub("v(t) = S0·(1 − e^(−t/τ))", "$v(t) = S_0\\left(1 - e^{-t/\\tau}\\right)$", md[prose], fixed = TRUE)
+md[prose] <- gsub("v²κ ≤ Lmax", "$v^2\\kappa \\le L_{\\max}$", md[prose], fixed = TRUE)
+md[prose] <- gsub("A0 = S0/τ", "$A_0 = S_0/\\tau$", md[prose], fixed = TRUE)
+md[prose] <- tex_math(md[prose])
+
+# ---- Figures ----
+# "![Figure N. Title. Notes](path)" -> title above the image, notes in small type below
+fig_width <- c(f1_framework = 1, f2_ghost_course = 0.5, f3_engine_technique = 0.8, f4_h1_growth = 0.8,
+               f5_growth_posteriors = 0.8, f6_motor = 1, f7_development_card = 0.8, f8_holdout_2026 = 0.8)
+for (i in grep("^!\\[Figure [0-9]+\\. ", md)) {
+  cap <- sub("^!\\[Figure [0-9]+\\. (.*)\\]\\((.*)\\)$", "\\1", md[i])
+  path <- sub("^!\\[.*\\]\\((.*)\\)$", "\\1", md[i])
+  title <- sub("^([^.]+)\\. .*$", "\\1", cap)
+  notes <- tex_math(tex_escape(sub("^[^.]+\\. ", "", cap)))
+  w <- fig_width[[sub("\\.png$", "", basename(path))]]
+  md[i] <- paste0("\n```{=latex}\n\\begin{figure}[tbp]\n\\centering\n\\caption{", title, "}\n",
+                  "\\includegraphics[width=", w, "\\textwidth]{", path, "}\n\n\\vspace{0.5em}\n",
+                  "\\begin{minipage}{0.95\\textwidth}\\footnotesize\\singlespacing\\textit{Notes:} ", notes,
+                  "\\end{minipage}\n\\end{figure}\n```\n")
+}
+
+# ---- Table ----
+# The bold "Table 1." line and the pipe table become one booktabs float: title above, notes below
+cap <- grep("^\\*\\*Table [0-9]+\\. ", md)
+rows <- cap + which(grepl("^\\|", md[(cap + 1):length(md)]))
+rows <- rows[seq_len(which(diff(c(rows, Inf)) != 1)[1])]
+cells <- lapply(strsplit(sub("^\\|(.*)\\|$", "\\1", md[rows]), "|", fixed = TRUE), trimws)
+body <- vapply(cells[-(1:2)], function(r) paste(tex_math(tex_escape(r)), collapse = " & "), "")
+tab <- c("", "```{=latex}", "\\begin{table}[tbp]", "\\centering", "\\caption{Summary Of Results}",
+         "\\small", "\\begin{tabular}{@{}lrrcl@{}}", "\\toprule",
+         "Result & $N$ & Estimate & Interval & $p$ or $P$ \\\\", "\\midrule", paste(body, "\\\\"),
+         "\\bottomrule", "\\end{tabular}", "", "\\vspace{0.5em}",
+         paste0("\\begin{minipage}{0.95\\textwidth}\\footnotesize\\singlespacing\\textit{Notes:} $r$ is a rank ",
+                "partial correlation, with a 95\\% bootstrap interval and a one-sided permutation $p$-value. Model ",
+                "estimates show posterior means, 95\\% credible intervals and $P$, the posterior probability that ",
+                "the effect has the stated sign. Holdout rows show Spearman $\\rho$ and the share of outcomes inside ",
+                "the 80\\% prediction intervals.\\end{minipage}"),
+         "\\end{table}", "```", "")
+md <- c(md[seq_len(cap - 1)], tab, md[(max(rows) + 1):length(md)])
+
+# ---- References ----
+md <- c(md, "", "```{=latex}", "\\section*{References}", "\\begingroup\\small\\singlespacing", "```", "",
+        "::: {#refs}", ":::", "", "```{=latex}", "\\endgroup", "```")
+cat(md, sep = "\n")
+```

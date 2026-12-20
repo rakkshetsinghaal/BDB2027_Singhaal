@@ -1,14 +1,14 @@
 id,label
-d1,"COMBINE TRACKING | 10 Hz; 40-yd dash, | agility drills, | position drills"
-d2,"NFL GAME TRACKING | 2023-25 regular season | + play context, | penalty descriptions"
-d3,"PUBLIC HISTORY | nflverse draft classes | 2013-22; snap counts, | PFR pressures"
-L1,"1 · CEILING | engine: S0, A0, Dmax, Lmax | drill explosiveness | ghost + technique gap"
-L2,"2 · MIND | motor: effort relative | to own top speed | discipline, resilience"
-L3,3 · DEVELOPMENT | Team Development Index: | year-1 to year-3 growth | beyond draft slot
-t1,H1 growth toward ceiling | r = +0.36 (N = 31) | r = +0.35 within season (N = 46)
-t2,"H2 ceiling -> pressure rate | r = +0.25, p = 0.012 (N = 82) | beyond pick, size, 40 time"
-t3,H3 motor -> next-season role | P(effect > 0) = 0.95 | (N = 177 transitions)
-t4,H5 TDI moderates growth | not detected at this N
-o1,2026 HOLDOUT | role forecasts from | 2023-25 data only | rank r = 0.62
-o2,"DEVELOPMENT CARD | training-block simulator | per player, with | intervals"
-o3,WEEKLY MONITORING | burst realization and | motor from league | tracking
+d1,"Combine Tracking | 10 Hz; 40-yd dash, | agility drills, | position drills"
+d2,"NFL Game Tracking | 2023–25 regular season | + play context, | penalty descriptions"
+d3,"Public History | nflverse draft classes | 2013–22; snap counts, | PFR pressures"
+L1,"Layer 1: Ceiling | engine: S₀, A₀, Dₘₐₓ, Lₘₐₓ | drill explosiveness | ghost + technique gap"
+L2,"Layer 2: Mind | motor: effort relative | to own top speed | discipline, resilience"
+L3,Layer 3: Development | Team Development Index: | year-1 to year-3 growth | beyond draft slot
+t1,H1: Growth Toward Ceiling | r = +0.36 (N = 31) | r = +0.35 in-season (N = 46)
+t2,"H2: Ceiling → Pressure Rate | r = +0.25, p = 0.012 (N = 82) | beyond pick, size, 40 time"
+t3,H3: Motor → Next-Season Role | P(effect > 0) = 0.95 | (N = 177 transitions)
+t4,H5: TDI Moderates Growth | not detected at this N
+o1,2026 Holdout | role forecasts from | 2023–25 data only | rank r = 0.62
+o2,"Development Card | training-block simulator | per player, with | intervals"
+o3,Weekly Monitoring | burst realization and | motor from league | tracking

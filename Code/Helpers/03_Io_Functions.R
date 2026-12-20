@@ -48,36 +48,79 @@ report_checks <- function(checks, stage) {
 }
 
 # ---- Kaggle notebook ----
-# Returns the path written: an output-free R Jupyter notebook (.ipynb) made from a knitr .qmd, one code cell per {r} chunk
-# and one markdown cell per text block (front matter becomes the title cell; HTML comments are dropped), for Kaggle import
+# Returns the path written: an output-free R Jupyter notebook (.ipynb) made from a knitr .qmd for Kaggle import, one code
+# cell per {r} chunk and one markdown cell per text block. Kaggle markdown knows no Quarto syntax, so the conversion makes
+# it portable: front matter -> title cell (title, italic subtitle); HTML comments and #| chunk options dropped; fig-cap /
+# tbl-cap -> a "**Figure N.** ..." cell after the figure code or a "**Table N.** ..." cell before the table code;
+# @fig-/@tbl- cross-references -> "Figure N" / "Table N"; callout and .aim divs -> blockquotes (callout header in bold);
+# other ::: fences, {...} header attributes and [text]{.class} spans -> plain text
 qmd_to_ipynb <- function(qmd, ipynb) {
-  l <- readLines(qmd)
+  l <- readLines(qmd, encoding = "UTF-8")
   fm <- which(l == "---")[1:2]
-  title <- sub('^title: "(.*)"$', "\\1", grep("^title:", l[fm[1]:fm[2]], value = TRUE))
-  l <- c(paste("#", title), "", l[-(fm[1]:fm[2])])
+  field <- function(k) {
+    x <- grep(sprintf("^%s: ", k), l[fm[1]:fm[2]], value = TRUE)
+    if (length(x)) gsub('^"|"$', "", sub(sprintf("^%s: ", k), "", x[1])) else NULL
+  }
+  sub_t <- field("subtitle")
+  l <- c(paste("#", field("title")), "", if (!is.null(sub_t)) c(paste0("*", sub_t, "*"), ""), l[-(fm[1]:fm[2])])
   com <- cumsum(grepl("^<!--", l)) - cumsum(c(FALSE, head(grepl("^-->", l), -1)))
   l <- l[com == 0]
-  cells <- list(); buf <- character(); type <- "markdown"
+
+  # figure and table numbers in document order, as Quarto assigns them
+  labs <- sub("^```\\{r ([^,} ]+).*$", "\\1", grep("^```\\{r (fig|tbl)-", l, value = TRUE))
+  ref <- setNames(character(length(labs)), labs)
+  is_fig <- startsWith(labs, "fig-")
+  ref[is_fig] <- paste("Figure", seq_len(sum(is_fig))); ref[!is_fig] <- paste("Table", seq_len(sum(!is_fig)))
+  md_line <- function(x) {
+    for (k in names(ref)) x <- gsub(sprintf("@%s(?![A-Za-z0-9_-])", k), ref[[k]], x, perl = TRUE)
+    x <- sub("^(#+ .*?)\\s*\\{[^}]*\\}\\s*$", "\\1", x, perl = TRUE)   # header attributes
+    gsub("\\[([^]]*)\\]\\{[^}]*\\}", "\\1", x)                         # [text]{.class} spans
+  }
+
+  cells <- list(); buf <- character(); type <- "markdown"; label <- ""; cap <- NULL; divs <- character()
+  add_cell <- function(kind, src) {
+    cell <- list(id = sprintf("cell-%03d", length(cells) + 1L),   # nbformat 4.5 requires a cell id
+                 cell_type = kind, metadata = setNames(list(), character()),
+                 source = as.list(paste0(src, c(rep("\n", length(src) - 1L), ""))))
+    if (kind == "code") cell <- c(cell, list(execution_count = NULL, outputs = list()))
+    cells[[length(cells) + 1L]] <<- cell
+  }
   flush <- function() {
     while (length(buf) && !nzchar(trimws(buf[1]))) buf <<- buf[-1]
     while (length(buf) && !nzchar(trimws(buf[length(buf)]))) buf <<- head(buf, -1)
-    if (length(buf)) {
-      cell <- list(cell_type = type, metadata = setNames(list(), character()),
-                   source = as.list(paste0(buf, c(rep("\n", length(buf) - 1L), ""))))
-      if (type == "code") cell <- c(cell, list(execution_count = NULL, outputs = list()))
-      cells[[length(cells) + 1L]] <<- cell
-    }
+    if (length(buf)) add_cell(type, buf)
     buf <<- character()
   }
+  cap_cell <- function() add_cell("markdown", sprintf("**%s.** %s", ref[[label]], cap))
   for (x in l) {
-    if (grepl("^```\\{r", x)) { flush(); type <- "code"; next }
-    if (type == "code" && grepl("^```\\s*$", x)) { flush(); type <- "markdown"; next }
+    if (grepl("^```\\{r", x)) {
+      flush(); type <- "code"; cap <- NULL
+      label <- sub("^```\\{r ([^,} ]+).*$", "\\1", x)
+      next
+    }
+    if (type == "code") {
+      if (grepl("^#\\| (fig|tbl)-cap: ", x)) { cap <- gsub('^"|"$', "", sub("^#\\| (fig|tbl)-cap: ", "", x)); next }
+      if (grepl("^#\\|", x)) next
+      if (grepl("^```\\s*$", x)) {
+        if (!is.null(cap) && startsWith(label, "tbl-")) cap_cell()   # table captions sit above the table
+        flush(); type <- "markdown"
+        if (!is.null(cap) && startsWith(label, "fig-")) cap_cell()   # figure captions sit below the figure
+        next
+      }
+      buf <- c(buf, x); next
+    }
+    if (grepl("^:::+\\s*$", x) && length(divs)) { divs <- head(divs, -1); next }
+    if (grepl("^:::+\\s*\\{?", x)) {
+      divs <- c(divs, if (grepl("callout|\\.aim", x)) "quote" else "plain"); next
+    }
+    x <- md_line(x)
+    if ("quote" %in% divs) x <- paste0("> ", sub("^#+ (.*)$", "**\\1**", x))
     buf <- c(buf, x)
   }
   flush()
   nb <- list(cells = cells, nbformat = 4L, nbformat_minor = 5L,
              metadata = list(kernelspec = list(display_name = "R", language = "R", name = "ir"),
                              language_info = list(name = "R")))
-  writeLines(jsonlite::toJSON(nb, auto_unbox = TRUE, null = "null", pretty = TRUE), ipynb)
+  writeLines(jsonlite::toJSON(nb, auto_unbox = TRUE, null = "null", pretty = TRUE), ipynb, useBytes = TRUE)
   invisible(ipynb)
 }

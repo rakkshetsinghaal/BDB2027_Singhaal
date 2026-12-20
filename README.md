@@ -1,4 +1,4 @@
-# Beyond the Current Level
+# Beyond The Current Level
 
 NFL Big Data Bowl 2027, Open Track. 10 Hz Combine tracking gives each player a physical ceiling: a sprint and agility
 "engine" (top speed S0, maximum acceleration A0, braking Dmax, lateral grip Lmax) and position-drill explosiveness.
@@ -6,11 +6,12 @@ Game tracking gives in-game burst and an effort measure, "motor". This repositor
 growth toward the ceiling, pass-rush production, next-season role, a 2026 holdout, and a training-block simulator
 built on a physics-constrained "ghost" runner.
 
-- Write-up: `Document/Writeup.md` (Kaggle text) and `Document/Writeup.docx`
+- Write-up: `Document/Writeup.md` (Kaggle text) and `Document/Writeup.pdf` (the same text typeset, from
+  `Code/16_Writeup_Pdf.qmd`)
 - Companion notebook: `Code/15_Kaggle_Notebook.qmd` (rendered: `Output/Notebook/15_Kaggle_Notebook.html`)
 - Results: `Output/` (figures with a data twin each, model summaries, bootstrap draws, calibration, 2026 predictions)
 
-## Reproduce the analysis
+## Reproduce The Analysis
 
 Everything runs on one local machine, from the raw competition CSVs, with two commands.
 
@@ -18,7 +19,8 @@ Everything runs on one local machine, from the raw competition CSVs, with two co
 
 - R 4.5 and a C++ toolchain (Rtools on Windows, Xcode command-line tools on macOS, `build-essential` on Linux).
   On Windows run the Bash scripts from Git Bash.
-- Quarto (only for the notebook step), `curl`, internet access (packages, external data, the 2026 season)
+- Quarto 1.6 (for the notebook and write-up steps) and a LaTeX engine for the write-up PDF (TinyTeX: `quarto install tinytex`; the setup script installs it when no LaTeX is found), `curl`, internet
+  access (packages, external data, the 2026 season)
 - 8 or more cores and 16 GB RAM recommended; about 5 GB of disk
 - A free CollegeFootballData API key in `~/.Renviron`: `CFBD_API_KEY=...` (collegefootballdata.com/key)
 
@@ -38,7 +40,7 @@ bash Bash/02_Run_All.sh             # the whole analysis, in run order (~4.3 h o
 (`bash Bash/02_Run_All.sh --from sbc`). Console output of each step goes to `Log/<step>_<date>.log`. Set `CORES` to
 limit the cores used and `SBC_PANELS` to shorten the calibration run.
 
-| Step | Script | What it does | Time (16 cores) |
+| Step | Script | What It Does | Time (16 Cores) |
 |---|---|---|---|
 | validate | `Code/00_Validate_Core.R` | core functions on the raw CSVs, printed beside reference values | 1 min |
 | ingest | `Code/01_Ingest_Data.R` | read and check the CSVs, Parquet copies | < 1 min |
@@ -56,7 +58,8 @@ limit the cores used and `SBC_PANELS` to shorten the calibration run.
 | predict, score | `Code/12_Validation_2026.R` | 2026 predictions from 2023-2025 data; scored on the 2026 season | 2 min |
 | rl | `Code/13_Ghost_RL.R` | reinforcement-learning ghost (PPO in R torch, 3 seeds) and its agreement test | 68 min |
 | figures | `Code/14_Figures.R` | write-up figures and the results table | < 1 min |
-| notebook | `Code/15_Kaggle_Notebook.qmd` | companion notebook (HTML, and the .ipynb for Kaggle) | 14 min (4 cores) |
+| notebook | `Code/15_Kaggle_Notebook.qmd` | companion notebook (HTML, and the .ipynb for Kaggle) | 13 min (4 cores) |
+| writeup | `Code/16_Writeup_Pdf.qmd` | `Document/Writeup.md` typeset as `Document/Writeup.pdf` (Quarto + LaTeX, NBER working-paper layout) | < 1 min |
 
 **Reproducibility.** Every step uses seed 2027 and gives the same numbers on every run, with two exceptions. The
 `score` step scores whatever part of the 2026 regular season has been played on the day it runs (the write-up
@@ -74,15 +77,15 @@ the download date in the file name. Later steps read the newest file, so a re-ru
 | `Code/` | stage scripts, numbered in run order; `Code/Helpers/` holds the shared functions they source |
 | `Bash/` | setup and run scripts |
 | `Output/` | figures, model summaries, bootstrap draws, calibration and predictions: derived results only |
-| `Document/` | write-up and competition guidelines |
+| `Document/` | write-up (markdown and PDF) and competition guidelines |
 | `Log/` | console logs of each step (not tracked) |
 
 ## Software
 
 R 4.5.1 with the packages pinned in `renv.lock` (data.table 1.18, arrow 23, xgboost, brms 2.23 with cmdstanr 0.9 and
-CmdStan 2.40, torch 0.17, nflreadr, cfbfastR, ggplot2, patchwork), Quarto 1.6.
+CmdStan 2.40, torch 0.17, nflreadr, cfbfastR, ggplot2, patchwork), Quarto 1.6 with TinyTeX (xelatex).
 
-## Data and licences
+## Data And Licences
 
 Competition data: NFL Big Data Bowl 2027 (CC BY-NC 4.0). nflverse data (CC-BY 4.0; FTN charting CC-BY-SA 4.0) via
 nflreadr. College data from CollegeFootballData via cfbfastR. Expected draft position from Grinding the Mocks.

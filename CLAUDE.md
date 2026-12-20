@@ -27,7 +27,7 @@ Competition data is CC BY-NC 4.0: never commit it, print raw rows into tracked f
 - Numbers are unique within each folder and give the order the files must run (or be sourced). If a new file belongs between two existing ones, renumber the later files and update every reference to them.
 - `Code/` and `Bash/` are numbered **independently**: Bash scripts follow the order they are run or submitted, not the number of the Code script they call.
 - `Code/Helpers/` files are numbered in the order they must be sourced (a helper that others depend on comes first), e.g. `01_Core_Functions.R`, `02_Ghost_Baseline.R`.
-- `Code/` stages 00–15 are numbered in strict run order (renumbered Dec 17, 2026; `Bash/02_Run_All.sh` lists the steps).
+- `Code/` stages 00–16 are numbered in strict run order (renumbered Dec 17, 2026; 16_Writeup_Pdf.qmd added Dec 20, 2026; `Bash/02_Run_All.sh` lists the steps).
 - Exceptions: names a tool requires (`README.md`, `renv.lock`, `.gitignore`, `CLAUDE.md`).
 - Stage scripts define their functions first and put their run code under `if (sys.nframe() == 0L) { ... }`, so later stages, the figures script and the notebook can source them without running them.
 
@@ -66,7 +66,7 @@ Run both checks, report the results to the user, and push only after they are cl
 
 **2. Submission check**
 - Name the days left to the Jan 6, 2027 deadline (11:59 PM UTC).
-- If results changed, update `Document/Writeup.md` / `.docx`, `README.md` run times, and the figures in `Output/` from the same run.
+- If results changed, update `Document/Writeup.md` and rebuild `Document/Writeup.pdf` (step `writeup`), `README.md` run times, and the figures in `Output/` from the same run.
 - Write a commit message that says what changed and which results moved.
 
 ## Where to run

@@ -2,7 +2,8 @@
 # 01_Setup_Environment.sh — one-time setup of a local machine: project folders, the R packages pinned in renv.lock,
 # CmdStan (for brms) and libtorch (for the RL ghost), then smoke tests
 # Runs:   no Code/ script; the R blocks below. Needs internet. Requirements: R 4.5, a C++ toolchain (Rtools on Windows,
-#         Xcode command-line tools on macOS, build-essential on Linux), curl, and Quarto for the notebook step
+#         Xcode command-line tools on macOS, build-essential on Linux), curl, and Quarto 1.6 for the notebook and
+#         writeup steps; TinyTeX (LaTeX) for the writeup PDF, installed below when no LaTeX is found
 # Resources: one-time, ~30-60 min (most of it compiling CmdStan; ~4 GB RAM)
 # Run:    bash Bash/01_Setup_Environment.sh   (from the project root; on Windows from Git Bash)
 set -euo pipefail
@@ -17,6 +18,9 @@ cores <- max(1L, parallel::detectCores() - 1L)
 if (is.null(cmdstanr::cmdstan_version(error_on_NA = FALSE))) cmdstanr::install_cmdstan(cores = cores)
 if (!torch::torch_is_installed()) torch::install_torch()
 EOF
+
+# LaTeX for the write-up PDF (step 'writeup'): TinyTeX through Quarto when no xelatex is on the PATH
+if ! command -v xelatex > /dev/null && command -v quarto > /dev/null; then quarto install tinytex --no-prompt; fi
 
 # smoke tests in a new session (libtorch loads only in a session started after install_torch())
 Rscript - <<'EOF'
