@@ -8,7 +8,7 @@ built on a physics-constrained "ghost" runner.
 
 - Write-up: `Document/Writeup.md` (Kaggle text) and `Document/Writeup.pdf` (the same text typeset, from
   `Code/16_Writeup_Pdf.qmd`)
-- Companion notebook: `Code/15_Kaggle_Notebook.qmd` (rendered: `Output/Notebook/15_Kaggle_Notebook.html`)
+- Companion notebook: `Code/15_Kaggle_Notebook.qmd` (rendered: `Output/Notebook/Kaggle_Notebook.html`)
 - Results: `Output/` (figures with a data twin each, model summaries, bootstrap draws, calibration, 2026 predictions)
 
 ## Reproduce The Analysis

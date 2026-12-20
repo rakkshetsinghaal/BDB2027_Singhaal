@@ -14,6 +14,7 @@ format:
       \usepackage{setspace}\onehalfspacing
       \setlength{\parindent}{0.5in}\setlength{\parskip}{0pt}
       \usepackage{booktabs}
+      \usepackage{tabularx}
       \usepackage{newunicodechar}
       \newunicodechar{−}{\ensuremath{-}}
       \newunicodechar{→}{\ensuremath{\rightarrow}}
@@ -132,16 +133,18 @@ for (i in grep("^!\\[Figure [0-9]+\\. ", md)) {
 }
 
 # ---- Table ----
-# The bold "Table 1." line and the pipe table become one booktabs float: title above, notes below
+# The bold "Table 1." line and the pipe table become one booktabs float at text width (the first column wraps):
+# title above, notes below
 cap <- grep("^\\*\\*Table [0-9]+\\. ", md)
 rows <- cap + which(grepl("^\\|", md[(cap + 1):length(md)]))
 rows <- rows[seq_len(which(diff(c(rows, Inf)) != 1)[1])]
 cells <- lapply(strsplit(sub("^\\|(.*)\\|$", "\\1", md[rows]), "|", fixed = TRUE), trimws)
 body <- vapply(cells[-(1:2)], function(r) paste(tex_math(tex_escape(r)), collapse = " & "), "")
 tab <- c("", "```{=latex}", "\\begin{table}[tbp]", "\\centering", "\\caption{Summary Of Results}",
-         "\\small", "\\begin{tabular}{@{}lrrcl@{}}", "\\toprule",
+         "\\small", "\\setlength{\\tabcolsep}{4pt}",
+         "\\begin{tabularx}{\\textwidth}{@{}>{\\raggedright\\arraybackslash}Xrrcl@{}}", "\\toprule",
          "Result & $N$ & Estimate & Interval & $p$ or $P$ \\\\", "\\midrule", paste(body, "\\\\"),
-         "\\bottomrule", "\\end{tabular}", "", "\\vspace{0.5em}",
+         "\\bottomrule", "\\end{tabularx}", "", "\\vspace{0.5em}",
          paste0("\\begin{minipage}{0.95\\textwidth}\\footnotesize\\singlespacing\\textit{Notes:} $r$ is a rank ",
                 "partial correlation, with a 95\\% bootstrap interval and a one-sided permutation $p$-value. Model ",
                 "estimates show posterior means, 95\\% credible intervals and $P$, the posterior probability that ",

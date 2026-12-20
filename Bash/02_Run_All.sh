@@ -59,9 +59,9 @@ step_cmd() {
                 $RSCRIPT_TORCH Code/13_Ghost_RL.R calibrate ;;
     figures)    Rscript Code/14_Figures.R ;;
     notebook)   quarto render Code/15_Kaggle_Notebook.qmd --execute-dir "$PWD"
-                mkdir -p Output/Notebook && mv Code/15_Kaggle_Notebook.html Output/Notebook/
+                mkdir -p Output/Notebook && mv Code/15_Kaggle_Notebook.html Output/Notebook/Kaggle_Notebook.html
                 Rscript -e 'source("Code/Helpers/03_Io_Functions.R")
-                            qmd_to_ipynb("Code/15_Kaggle_Notebook.qmd", "Output/Notebook/15_Kaggle_Notebook.ipynb")' ;;
+                            qmd_to_ipynb("Code/15_Kaggle_Notebook.qmd", "Output/Notebook/Kaggle_Notebook.ipynb")' ;;
     writeup)    quarto render Code/16_Writeup_Pdf.qmd --execute-dir "$PWD"   # LaTeX (xelatex) build
                 mv Code/16_Writeup_Pdf.pdf Document/Writeup.pdf ;;
     *) echo "unknown step: $1 (steps: ${STEPS[*]})"; exit 1 ;;
